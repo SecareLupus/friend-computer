@@ -1,0 +1,11 @@
+{
+  "name": "@friend-computer/gm-app",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "description": "Local GM app: the single authority (D9). Hosts core, the approval queue and the Foundry link.",
+  "dependencies": {
+    "@friend-computer/core": "0.0.0"
+  }
+}

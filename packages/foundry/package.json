@@ -1,0 +1,11 @@
+{
+  "name": "@friend-computer/foundry",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "description": "Foundry VTT system: an I/O device for the GM app (D9). No rules here.",
+  "dependencies": {
+    "@friend-computer/core": "0.0.0"
+  }
+}

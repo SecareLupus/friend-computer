@@ -1,0 +1,21 @@
+import js from "@eslint/js";
+import tseslint from "typescript-eslint";
+
+export default tseslint.config(
+  { ignores: ["**/dist/**", "**/node_modules/**"] },
+  js.configs.recommended,
+  ...tseslint.configs.strict,
+  {
+    // D3: core stays platform-agnostic. DOM/Node globals are already compile errors
+    // via core's tsconfig (lib ES2024, no types); this blocks imports too.
+    files: ["packages/core/**/*.ts"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        patterns: [
+          { group: ["node:*", "fs", "path", "http", "https", "net", "child_process"], message: "core must not use Node APIs (D3)." },
+          { group: ["@friend-computer/*"], message: "core must not depend on other workspace packages (D3)." },
+        ],
+      }],
+    },
+  },
+);
