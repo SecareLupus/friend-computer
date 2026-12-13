@@ -27,6 +27,11 @@ npm install
 npm run check   # typecheck + lint + test
 ```
 
+### Your rulebooks
+
+Put your own PDFs in `books/`. The folder is git-ignored: rulebooks are copyrighted
+and must never be committed.
+
 ## License
 
 [AGPL-3.0-or-later](LICENSE). Other licensing may be available on request.
