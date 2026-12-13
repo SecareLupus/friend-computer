@@ -36,6 +36,11 @@ Computer-die results and secret society orders are events with a restricted audi
 Each adapter maps audiences onto its own tools (Foundry: whispers, blind rolls,
 socket messages; GM app: a GM-only panel).
 
+- The GM implicitly receives every event; `gm` means "GM only".
+- `actor-only` is resolved by core to the issuing player (or `gm` if the GM issued it).
+- `excludeGm` (player-issued actions only) hides an event from the GM. **Placeholder:**
+  modelled in core, not wired into any adapter or UI.
+
 ## D6 — The GM sees player-to-player notes, labelled OOC
 
 Player-to-player notes are always delivered to the GM as well, marked
@@ -128,3 +133,34 @@ before accepting the first external PR). Dependencies must be AGPL-compatible
 
 Foundry on the same machine as the GM app, or on a LAN server. Remote hosts (e.g.
 The Forge) are not a goal for now. The GM app always runs on the GM's machine.
+
+## D17 — House rules for rolling (override the book where they differ)
+
+**Negotiated NODE.** A roll is a short exchange, not a single action:
+
+1. The GM requests a Stat + Skill combination for the declared action.
+2. The player accepts it, or proposes a different combination with a justification.
+3. The GM accepts or rejects the proposal. The UI should nudge the GM to accept good
+   justifications, but never forces it.
+4. With the combination settled, the player adds equipment and other bonuses.
+5. The dice are rolled.
+
+**The GM rolls only for secret outcomes.** The book says GMs never roll. Our rule:
+if the player would not know for certain whether their action succeeded, the GM rolls
+in secret (audience `gm`) and then tells the player only what their character would
+know. That narration goes through the approval gate like any other GM output.
+
+- **Secrecy is part of the request.** The GM marks a roll secret when requesting the
+  Stat + Skill. Like the combination, it is debatable: the player may argue it should
+  not be secret (or should).
+- **Negotiation always happens**, even for secret rolls. The GM need not explain why
+  the roll is asked for (e.g. Mechanics + Athletics for an unseen deadfall trap). If the
+  player argues for a different combination, the GM may accept it and, at their
+  judgement, raise the Difficulty if it fits the hidden situation worse.
+- **The player always adds equipment and bonuses** before a secret roll.
+- **The player knows a secret roll happened**, but not its dice, Difficulty or margin.
+- **Moxie on secret rolls is blind.** After the GM tells the player whether they
+  succeeded or failed (as their character perceives it), the player may spend Moxie
+  without seeing the dice or the margin.
+- **Computer attention on secret rolls** is told to players only if and as their
+  characters would notice, at GM judgement (including how intense the attention is).

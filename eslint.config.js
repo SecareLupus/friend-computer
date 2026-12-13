@@ -6,6 +6,11 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.strict,
   {
+    // Tests index into results they just asserted on; `!` is clearer than guards there.
+    files: ["**/*.test.ts"],
+    rules: { "@typescript-eslint/no-non-null-assertion": "off" },
+  },
+  {
     // D3: core stays platform-agnostic. DOM/Node globals are already compile errors
     // via core's tsconfig (lib ES2024, no types); this blocks imports too.
     files: ["packages/core/**/*.ts"],

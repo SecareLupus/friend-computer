@@ -33,7 +33,8 @@ content packs, the public package listing.
 - Seeded RNG: small self-contained generator (e.g. sfc32) with serialisable state.
 - Types: `Action`, `Event`, `Audience` (`gm | all | players[] | actor-only`),
   `GameState`.
-- `apply(state, action, rng) → { state, events }`.
+- `apply(state, action) → { state, events }`. The RNG state lives inside `GameState`,
+  so `apply` is fully pure and an action log replays deterministically.
 - One action: `rollNode` (NODE dice pool + Computer die), enough to carry the slice.
   Exact rules are verified in M1; M0 only needs a believable roll.
 - Unit tests: same seed gives the same result; audience is set correctly.

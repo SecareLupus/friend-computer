@@ -4,3 +4,7 @@ dist/
 coverage/
 .env
 .env.*
+
+# User-supplied rulebooks: copyrighted, never commit (D11, D12)
+*.pdf
+books/
