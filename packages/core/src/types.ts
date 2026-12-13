@@ -5,6 +5,8 @@ export type Issuer =
 
 export type PlayerId = string;
 export type ActorId = string;
+export type EventId = number;
+export type DraftId = number;
 
 /**
  * Excludes the GM from an audience. PLACEHOLDER: modelled in core so adapters and
@@ -48,25 +50,75 @@ export interface NodeRollResult {
   readonly computerAttention: boolean;
 }
 
+// ---------------------------------------------------------------------------
+// Events
+
+/** Fields every event carries. `id` is assigned when the event is published. */
+interface EventBase {
+  readonly id: EventId;
+  readonly by: Issuer;
+  readonly audience: Audience;
+}
+
+/** Events that carry game content and may reach players. These pass the gate (D7). */
+export type ContentEvent = EventBase & {
+  readonly type: "nodeRolled";
+  readonly actorId?: ActorId;
+  readonly label?: string;
+  readonly result: NodeRollResult;
+};
+
+export type ContentEventType = ContentEvent["type"];
+
+/** A content event before publication: no id yet. */
+export type ContentEventBody = DistributiveOmit<ContentEvent, "id">;
+
+/** A GM-side content event held back until the GM signs off (D7). */
+export interface Draft {
+  readonly id: DraftId;
+  readonly event: ContentEventBody;
+}
+
+/** Gate bookkeeping events. Always GM-only. */
+export type GateEvent = EventBase &
+  (
+    | { readonly type: "draftCreated"; readonly draft: Draft }
+    | { readonly type: "draftDiscarded"; readonly draftId: DraftId }
+    | { readonly type: "autoPublishChanged"; readonly eventType: ContentEventType; readonly enabled: boolean }
+  );
+
+export type GameEvent = ContentEvent | GateEvent;
+
+/** `Omit` that distributes over unions, keeping each member's discriminant. */
+export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+// ---------------------------------------------------------------------------
+// Actions
+
+interface ActionBase {
+  readonly by: Issuer;
+}
+
 export type Action =
-  | {
+  | (ActionBase & {
       readonly type: "rollNode";
-      readonly by: Issuer;
       readonly node: number;
       /** 0–4. Widens the Computer die's attention range. Defaults to 0. */
       readonly treasonStars?: number;
       readonly audience: RequestedAudience;
       readonly actorId?: ActorId;
       readonly label?: string;
-    };
-
-export type GameEvent =
-  | {
-      readonly id: number;
-      readonly type: "nodeRolled";
-      readonly by: Issuer;
-      readonly audience: Audience;
-      readonly actorId?: ActorId;
-      readonly label?: string;
-      readonly result: NodeRollResult;
-    };
+      /**
+       * The GM has already signed off on this output (D7), e.g. they wrote it and hit
+       * "send". Skips the draft queue. Ignored on player-issued actions, which are
+       * never gated.
+       */
+      readonly preApproved?: true;
+    })
+  | (ActionBase & { readonly type: "approveDraft"; readonly draftId: DraftId })
+  | (ActionBase & { readonly type: "discardDraft"; readonly draftId: DraftId })
+  | (ActionBase & {
+      readonly type: "setAutoPublish";
+      readonly eventType: ContentEventType;
+      readonly enabled: boolean;
+    });

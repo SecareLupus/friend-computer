@@ -40,9 +40,15 @@ content packs, the public package listing.
 - Unit tests: same seed gives the same result; audience is set correctly.
 
 ### 3. Approval gate (in core)
-- Event lifecycle: `draft → approved → published` (plus `discarded`).
-- Pre-approval: per-item sign-off and standing rules (e.g. by event type).
-- Player-originated actions bypass the gate (D7).
+- Gated: GM-issued content events whose audience reaches players. GM-only output and
+  player-issued actions are never gated (D7).
+- Lifecycle: `draft → published` or `draft → discarded`. There is no separate
+  "approved" state: approval *is* publication, and delivery is the adapter's job.
+- Drafts live in `GameState.gate`; the GM gets a GM-only `draftCreated` notice.
+- Event ids are assigned at publication, so they follow delivery order.
+- Pre-approval: `preApproved` on the action (GM wrote it and hit send) and standing
+  `setAutoPublish` rules per event type.
+- Dice are fixed when drafted; discarding does not re-roll.
 - Unit tests for each path.
 
 ### 4. Adapter contract

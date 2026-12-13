@@ -5,13 +5,23 @@ const gm = { kind: "gm" } as const;
 const alice = { kind: "player", playerId: "alice" } as const;
 
 function roll(overrides: Partial<Extract<Action, { type: "rollNode" }>> = {}): Action {
-  return { type: "rollNode", by: gm, node: 4, audience: { kind: "all" }, ...overrides };
+  // Pre-approved so these tests exercise rolling, not the gate (see gate.test.ts).
+  return { type: "rollNode", by: gm, node: 4, audience: { kind: "all" }, preApproved: true, ...overrides };
 }
 
 function ok(state: GameState, action: Action) {
   const r = apply(state, action);
   if (!r.ok) throw new Error(r.error);
   return r;
+}
+
+/** Apply and return the single published nodeRolled event. */
+function roll1(state: GameState, action: Action) {
+  const r = ok(state, action);
+  return { ...r, events: r.events.map((e) => {
+    if (e.type !== "nodeRolled") throw new Error(`expected nodeRolled, got ${e.type}`);
+    return e;
+  }) };
 }
 
 describe("apply: rollNode", () => {
@@ -39,7 +49,7 @@ describe("apply: rollNode", () => {
   it("rolls |NODE| dice plus the Computer die", () => {
     const s = createGameState("seed-1");
     for (const node of [0, 3, -3, MAX_NODE]) {
-      const { result } = ok(s, roll({ node })).events[0]!;
+      const { result } = roll1(s, roll({ node })).events[0]!;
       expect(result.dice).toHaveLength(Math.abs(node));
       expect(result.computerDie).toBeGreaterThanOrEqual(1);
       expect(result.computerDie).toBeLessThanOrEqual(6);
@@ -52,7 +62,7 @@ describe("apply: rollNode", () => {
     for (let i = 0; i < 200; i++) {
       const s = createGameState(`count-${String(i)}`);
       for (const node of [5, -5]) {
-        const { result } = ok(s, roll({ node, treasonStars: i % 5 })).events[0]!;
+        const { result } = roll1(s, roll({ node, treasonStars: i % 5 })).events[0]!;
         expect(result).toMatchObject(scoreNodeRoll(node, result.dice, result.computerDie, i % 5));
       }
     }
