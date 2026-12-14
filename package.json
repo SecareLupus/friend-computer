@@ -14,7 +14,8 @@
     "typecheck": "tsc -b && tsc -p packages/core/tsconfig.test.json",
     "lint": "eslint .",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "dev:gm": "npm run dev -w @friend-computer/gm-app"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

@@ -7,5 +7,13 @@
   "description": "Local GM app: the single authority (D9). Hosts core, the approval queue and the Foundry link.",
   "dependencies": {
     "@friend-computer/core": "0.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
   }
 }

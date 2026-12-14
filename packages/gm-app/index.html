@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Friend Computer — GM</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Friend Computer <small>GM console</small></h1>
+      <button id="reset" type="button" class="danger">New game</button>
+    </header>
+    <main>
+      <section aria-labelledby="roll-h">
+        <h2 id="roll-h">Roll</h2>
+        <form id="roll-form">
+          <label>Issued by
+            <select name="by">
+              <option value="gm">GM</option>
+              <option value="player">Player (simulated)</option>
+            </select>
+          </label>
+          <label>Issuing player (if simulated) <input name="playerId" value="alice" /></label>
+          <label>NODE <input name="node" type="number" value="3" min="-30" max="30" required /></label>
+          <label>Treason Stars <input name="treasonStars" type="number" value="0" min="0" max="5" /></label>
+          <label>Audience
+            <select name="audience">
+              <option value="all">Everyone</option>
+              <option value="gm">GM only</option>
+              <option value="players">Specific players</option>
+              <option value="actor-only">Issuer only</option>
+            </select>
+          </label>
+          <label>Audience players (for "Specific players", comma-separated) <input name="playerIds" value="alice" /></label>
+          <label>Label <input name="label" placeholder="Violence + Guns" /></label>
+          <label class="inline"><input name="preApproved" type="checkbox" /> Pre-approved (send without a draft)</label>
+          <button type="submit">Roll</button>
+        </form>
+        <p id="error" role="alert" hidden></p>
+      </section>
+
+      <section aria-labelledby="queue-h">
+        <h2 id="queue-h">Approval queue</h2>
+        <label class="inline"><input id="auto-node" type="checkbox" /> Auto-publish NODE rolls</label>
+        <ul id="drafts"></ul>
+        <p id="drafts-empty">No drafts waiting.</p>
+      </section>
+
+      <section aria-labelledby="log-h">
+        <h2 id="log-h">Event log <small>(GM view: everything)</small></h2>
+        <ol id="log" reversed></ol>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

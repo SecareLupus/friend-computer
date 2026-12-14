@@ -27,6 +27,8 @@ npm install
 npm run check   # typecheck + lint + test
 ```
 
+Run the GM console: `npm run dev:gm`, then open <http://localhost:47321>.
+
 ### Your rulebooks
 
 Put your own PDFs in `books/`. The folder is git-ignored: rulebooks are copyrighted
