@@ -62,8 +62,8 @@ describe("apply: rollNode", () => {
     for (let i = 0; i < 200; i++) {
       const s = createGameState(`count-${String(i)}`);
       for (const node of [5, -5]) {
-        const { result } = roll1(s, roll({ node, treasonStars: i % 5 })).events[0]!;
-        expect(result).toMatchObject(scoreNodeRoll(node, result.dice, result.computerDie, i % 5));
+        const { result } = roll1(s, roll({ node, treasonStars: i % 6 })).events[0]!;
+        expect(result).toMatchObject(scoreNodeRoll(node, result.dice, result.computerDie, i % 6));
       }
     }
   });
@@ -104,12 +104,12 @@ describe("scoreNodeRoll (Core Rulebook pp. 26–27, 45)", () => {
   });
 
   it("Treason Stars widen attention but not success", () => {
-    const cases: [number, number][] = [[0, 6], [1, 5], [2, 4], [3, 3], [4, 2]];
+    const cases: [number, number][] = [[0, 6], [1, 5], [2, 4], [3, 3], [4, 2], [5, 1]];
     for (const [stars, threshold] of cases) {
       const r = scoreNodeRoll(1, [1], threshold, stars);
       expect(r.attentionThreshold).toBe(threshold);
       expect(r.computerAttention).toBe(true);
-      expect(scoreNodeRoll(1, [1], threshold - 1, stars).computerAttention).toBe(false);
+      if (threshold > 1) expect(scoreNodeRoll(1, [1], threshold - 1, stars).computerAttention).toBe(false);
       expect(r.successes).toBe(threshold >= 5 ? 1 : 0);
     }
   });

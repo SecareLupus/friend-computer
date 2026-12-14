@@ -111,8 +111,8 @@ passages are sent to the model provider when using a cloud model.
 ## D12 — Private game first, public listing later
 
 The first goal is a working private game. From the start, everything we *ship* must be
-human-authored and free of Paranoia IP, so a later Foundry package listing (and its AI
-Content Policy) needs no rewrite.
+human-authored and must stay within what D18 allows from the book, so a later Foundry
+package listing (and its AI Content Policy) needs no rewrite.
 
 ## D13 — Name and hosting
 
@@ -164,3 +164,39 @@ know. That narration goes through the approval gate like any other GM output.
   without seeing the dice or the margin.
 - **Computer attention on secret rolls** is told to players only if and as their
   characters would notice, at GM judgement (including how intense the attention is).
+
+## D18 — What book material may be in the repo
+
+- **Allowed, paraphrased:** game mechanics. That includes item names, Levels,
+  clearances and effects; service group and secret society names and modifiers;
+  mutant power names and how they work; rule numbers and tables.
+- **Not allowed:** the book's descriptive or flavour text, copied or closely
+  paraphrased; art; layout.
+- Generator *content* (mission tables, NPC lists, the Super Mission Generator's
+  entries) stays user-supplied per D10.
+- **Public listing caveat (D12):** Foundry's AI Content Policy requires prepared text
+  to be human-authored. Numbers, names and modifiers are data and are fine. Effect
+  *text* paraphrased by an AI is not: before a public listing, it must be written or
+  rewritten by a human. Mark AI-drafted text fields so they can be found.
+
+## D19 — Cards are a UI, not a mechanic
+
+Actions and inventory may be shown as cards in the UI. Perfect Edition has no card
+mechanics (pp. 134–135), so cards are a presentation of engine state; they add no rules.
+
+## D20 — Rulings on gaps in the book
+
+- **Moxie cap:** never above 8, from any source.
+- **Wounds:** penalties do not stack; only the worst checked wound applies.
+- **Roll order (house rule; the book applies armour after the roll, p. 135):**
+  1. Before the roll, declare together: equipment Level (adds dice) and the
+     defender's armour (removes successes).
+  2. Then declare success modifiers (+/− successes).
+  3. Roll. Net successes = dice result + modifiers − armour, floor 0, known at once.
+  4. Moxie flips last. The roller spends first; when a roll targets another player
+     character, the attacker spends before the defender; other players follow.
+- **Losing It** ends on death, or when the GM grants 1 Moxie (e.g. for doing something
+  cool while Losing It).
+- **Clones:** track both the clone **number** (identity; +1 per death; part of the name)
+  and clones **remaining** (a pool that can be increased or depleted). Gaining a clone
+  adds to the pool. This replaces the book's "lower the clone number" mechanism.

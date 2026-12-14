@@ -4,8 +4,11 @@ import type { NodeRollResult } from "./types.js";
 /** Largest |NODE| accepted. Guards against absurd pools; not a rules limit. */
 export const MAX_NODE = 30;
 
-/** Most Treason Stars with a defined Computer die range (Wanted). Core Rulebook p. 45. */
-export const MAX_TREASON_STARS = 4;
+/**
+ * Most Treason Stars a citizen can have: 5 = Most Wanted. Core Rulebook pp. 45, 137.
+ * The book gives Computer die ranges only up to 4 stars (Wanted).
+ */
+export const MAX_TREASON_STARS = 5;
 
 /**
  * Score a NODE roll. Core Rulebook pp. 26–27, 45 (paraphrased):
@@ -14,6 +17,8 @@ export const MAX_TREASON_STARS = 4;
  *   The book does not say what happens below zero; we floor at 0.
  * - The Computer's attention triggers on 6, widened by one face per Treason Star
  *   (Loyal 6, Greylisted 5–6, … Wanted 2–6). This never changes success counting.
+ * - EXTRAPOLATION (not in the book): Most Wanted (5 stars) continues the pattern, so
+ *   attention triggers on any face.
  */
 export function scoreNodeRoll(
   node: number,

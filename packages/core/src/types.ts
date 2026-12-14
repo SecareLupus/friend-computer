@@ -103,7 +103,7 @@ export type Action =
   | (ActionBase & {
       readonly type: "rollNode";
       readonly node: number;
-      /** 0–4. Widens the Computer die's attention range. Defaults to 0. */
+      /** 0–5. Widens the Computer die's attention range. Defaults to 0. */
       readonly treasonStars?: number;
       readonly audience: RequestedAudience;
       readonly actorId?: ActorId;
