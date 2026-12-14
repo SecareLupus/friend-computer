@@ -71,6 +71,11 @@ and Foundry on a LAN server. Candidates, in order:
 3. **Local HTTPS with a locally trusted certificate (mkcert)** if Foundry is served
    over HTTPS and 2 is blocked as mixed content.
 
+**Status:** candidate 1 was built as part of task 6 (end-to-end testing needs a link,
+and a throwaway loopback would duplicate it). Player clients reach the GM client with
+Foundry's `User#query`, whose handler receives the server-authenticated sender.
+Remaining work here: the test matrix and the write-up.
+
 Test matrix: {same machine, LAN server} × {Chrome, Firefox} × {Foundry over HTTP,
 HTTPS}. Also test: GM app closed mid-session → actions refused cleanly; reopened →
 mirror rebuilt.

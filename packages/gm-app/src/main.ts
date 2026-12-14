@@ -2,11 +2,13 @@ import {
   startHost,
   type Action,
   type Adapter,
+  type BridgeUser,
   type GameEvent,
   type Host,
   type Issuer,
   type RequestedAudience,
 } from "@friend-computer/core";
+import { isVttOriginAllowed, vttBridge } from "./bridge.js";
 import { describeAudience, describeEvent, describeIssuer, describeRoll } from "./describe.js";
 import { webStorageStore } from "./store.js";
 
@@ -59,7 +61,8 @@ function renderDrafts(host: Host): void {
     const li = document.createElement("li");
     const text = document.createElement("div");
     const ev = draft.event;
-    text.textContent = ev.type === "nodeRolled" ? `${ev.label ? `${ev.label} — ` : ""}${describeRoll(ev.result)}` : ev.type;
+    text.textContent =
+      ev.type === "nodeRolled" ? `${ev.label ? `${ev.label} — ` : ""}${describeRoll(ev.result)}` : `Note to ${ev.to.join(", ")}: ${ev.text}`;
     const meta = document.createElement("div");
     meta.className = "meta";
     meta.textContent = `Draft #${String(draft.id)} · will go to ${describeAudience(ev.audience)}`;
@@ -117,11 +120,47 @@ function readRollForm(form: HTMLFormElement): Action {
   };
 }
 
+/** Connect to the VTT that opened this window, if any and if the GM allows it. */
+function vttAdapter(): Adapter | undefined {
+  const origin = new URLSearchParams(location.search).get("foundryOrigin");
+  const status = $<HTMLParagraphElement>("#vtt-status");
+  if (!origin || !window.opener) return undefined;
+  if (!isVttOriginAllowed(origin, localStorage, (msg) => confirm(msg))) {
+    status.textContent = `Refused connection from ${origin}.`;
+    return undefined;
+  }
+  return vttBridge({
+    peer: window.opener as Window,
+    origin,
+    onStatus: (s) => {
+      status.textContent =
+        s === "connected" ? `Connected to ${origin}.` : s === "waiting" ? `Connecting to ${origin}…` : "VTT window closed.";
+    },
+    onUsers: renderUsers,
+  });
+}
+
+function renderUsers(users: readonly BridgeUser[]): void {
+  const list = $<HTMLUListElement>("#vtt-users");
+  list.replaceChildren(
+    ...users.map((u) => {
+      const li = document.createElement("li");
+      li.textContent = `${u.name}${u.isGM ? " (GM)" : ""}${u.active ? "" : " — offline"}`;
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      meta.textContent = `id ${u.id}`;
+      li.append(meta);
+      return li;
+    }),
+  );
+}
+
 async function main(): Promise<void> {
   const store = webStorageStore(localStorage, STORAGE_KEY);
+  const vtt = vttAdapter();
   const host = await startHost({
     store,
-    adapters: [consolePanel()],
+    adapters: vtt ? [consolePanel(), vtt] : [consolePanel()],
     seed: crypto.randomUUID(),
     onDeliveryFailure: (f) => console.error(`delivery to ${f.adapterId} failed`, f.error),
   });

@@ -1,0 +1,32 @@
+<section class="fc-sheet">
+  <header>
+    <h1>{{actor.name}}</h1>
+    <p>Clearance {{system.clearance}} · Treason Stars {{system.treasonStars}} · Moxie {{system.moxie}}</p>
+  </header>
+  {{#if isGM}}
+  <button type="button" data-action="openConsole">{{localize "FRIEND_COMPUTER.OpenConsole"}}</button>
+  {{/if}}
+  <fieldset>
+    <legend>Roll</legend>
+    <label>NODE <input type="number" name="fc-node" value="2" min="-30" max="30" /></label>
+    <label>Label <input type="text" name="fc-label" placeholder="Violence + Guns" /></label>
+    <label>Who sees it
+      <select name="fc-audience">
+        <option value="all">Everyone</option>
+        <option value="actor-only">Only me (and the GM)</option>
+        <option value="gm">GM only</option>
+      </select>
+    </label>
+    <button type="button" data-action="roll">Roll</button>
+  </fieldset>
+  <fieldset>
+    <legend>Private note</legend>
+    {{#each recipients}}
+    <label class="fc-inline"><input type="checkbox" name="fc-to" value="{{id}}" /> {{name}}</label>
+    {{else}}
+    <p>No other players.</p>
+    {{/each}}
+    <textarea name="fc-text" placeholder="Treason report, bribe, threat..."></textarea>
+    <button type="button" data-action="note">Send note</button>
+  </fieldset>
+</section>

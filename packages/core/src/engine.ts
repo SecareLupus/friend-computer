@@ -9,6 +9,9 @@ export type ApplyResult =
 
 const GM: Issuer = { kind: "gm" };
 
+/** Longest accepted note, in characters. */
+export const MAX_NOTE_LENGTH = 2000;
+
 /**
  * The only way to change game state (D3). Pure: does not mutate `state`, and the same
  * state + action always gives the same result. Invalid actions return `ok: false`
@@ -30,6 +33,17 @@ export function apply(state: GameState, action: Action): ApplyResult {
         result: rolled.result,
       };
       return route({ ...state, rng: rolled.rng }, body, action.preApproved === true);
+    }
+    case "sendNote": {
+      const text = action.text.trim();
+      if (text.length === 0) return fail("note text must not be empty");
+      if (text.length > MAX_NOTE_LENGTH) return fail(`note text must be at most ${String(MAX_NOTE_LENGTH)} characters`);
+      const to = [...new Set(action.to)];
+      if (to.length === 0) return fail("note must have at least one recipient");
+      // The sender keeps a copy; the GM sees every note (D5, D6).
+      const playerIds = action.by.kind === "player" ? [...new Set([...to, action.by.playerId])] : to;
+      const body: ContentEventBody = { type: "noteSent", by: action.by, audience: { kind: "players", playerIds }, to, text };
+      return route(state, body, action.preApproved === true);
     }
     case "approveDraft": {
       if (action.by.kind !== "gm") return fail("only the GM can approve drafts");

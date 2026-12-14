@@ -7,5 +7,12 @@
   "description": "Foundry VTT system: an I/O device for the GM app (D9). No rules here.",
   "dependencies": {
     "@friend-computer/core": "0.0.0"
+  },
+  "scripts": {
+    "build": "vite build",
+    "watch": "vite build --watch"
+  },
+  "devDependencies": {
+    "vite": "^8.4.2"
   }
 }

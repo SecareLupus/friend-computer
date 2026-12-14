@@ -61,12 +61,24 @@ interface EventBase {
 }
 
 /** Events that carry game content and may reach players. These pass the gate (D7). */
-export type ContentEvent = EventBase & {
-  readonly type: "nodeRolled";
-  readonly actorId?: ActorId;
-  readonly label?: string;
-  readonly result: NodeRollResult;
-};
+export type ContentEvent = EventBase &
+  (
+    | {
+        readonly type: "nodeRolled";
+        readonly actorId?: ActorId;
+        readonly label?: string;
+        readonly result: NodeRollResult;
+      }
+    | {
+        /**
+         * A private note. When the sender is a player, adapters show the GM's copy
+         * labelled OOC (D6).
+         */
+        readonly type: "noteSent";
+        readonly to: readonly PlayerId[];
+        readonly text: string;
+      }
+  );
 
 export type ContentEventType = ContentEvent["type"];
 
@@ -113,6 +125,13 @@ export type Action =
        * "send". Skips the draft queue. Ignored on player-issued actions, which are
        * never gated.
        */
+      readonly preApproved?: true;
+    })
+  | (ActionBase & {
+      readonly type: "sendNote";
+      readonly to: readonly PlayerId[];
+      readonly text: string;
+      /** See rollNode. */
       readonly preApproved?: true;
     })
   | (ActionBase & { readonly type: "approveDraft"; readonly draftId: DraftId })

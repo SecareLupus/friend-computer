@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import type { GameEvent } from "@friend-computer/core";
+import { chatDataFor, escapeHtml, whisperFor, type UserInfo } from "./render.js";
+
+const users: UserInfo[] = [
+  { id: "gm1", name: "GM", isGM: true },
+  { id: "p1", name: "Alice", isGM: false },
+  { id: "p2", name: "Bob <script>", isGM: false },
+];
+
+describe("whisperFor", () => {
+  it("maps audiences to whisper lists", () => {
+    expect(whisperFor({ kind: "all" }, users)).toEqual([]);
+    expect(whisperFor({ kind: "gm" }, users)).toEqual(["gm1"]);
+    expect(whisperFor({ kind: "players", playerIds: ["p1", "p2"] }, users)).toEqual(["p1", "p2"]);
+  });
+
+  it("never broadcasts when no audience player exists: falls back to GM only", () => {
+    expect(whisperFor({ kind: "players", playerIds: ["ghost"] }, users)).toEqual(["gm1"]);
+    expect(whisperFor({ kind: "players", playerIds: ["ghost", "p1"] }, users)).toEqual(["p1"]);
+  });
+});
+
+describe("chatDataFor", () => {
+  const by = { kind: "player", playerId: "p1" } as const;
+  const roll: GameEvent = {
+    id: 1, type: "nodeRolled", by, audience: { kind: "all" }, label: "<b>x</b>",
+    result: { node: 2, dice: [5, 1], computerDie: 6, treasonStars: 0, successes: 2, attentionThreshold: 6, computerAttention: true },
+  };
+
+  it("renders a roll card with escaped label and attention", () => {
+    const data = chatDataFor(roll, users, "fc")!;
+    expect(data.content).toContain("&lt;b&gt;x&lt;/b&gt;");
+    expect(data.content).toContain("[5 1] + Computer die 6");
+    expect(data.content).toContain("paying attention");
+    expect(data.whisper).toEqual([]);
+    expect(data.speaker).toEqual({ alias: "Alice" });
+  });
+
+  it("flags player notes as OOC and escapes names and text", () => {
+    const note: GameEvent = {
+      id: 2, type: "noteSent", by, to: ["p2"], text: "<img onerror=x>",
+      audience: { kind: "players", playerIds: ["p2", "p1"] },
+    };
+    const data = chatDataFor(note, users, "fc")!;
+    expect(data.whisper).toEqual(["p2", "p1"]);
+    expect(data.flags).toEqual({ fc: { eventId: 2, ooc: true } });
+    expect(data.content).not.toContain("<img");
+    expect(data.content).not.toContain("<script>");
+  });
+
+  it("does not render gate events", () => {
+    const gate: GameEvent = { id: 3, type: "draftDiscarded", draftId: 1, by: { kind: "gm" }, audience: { kind: "gm" } };
+    expect(chatDataFor(gate, users, "fc")).toBeUndefined();
+  });
+
+  it("escapes all HTML-significant characters", () => {
+    expect(escapeHtml(`<a href="x">'&'</a>`)).toBe("&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+  });
+});

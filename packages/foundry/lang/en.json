@@ -1,0 +1,14 @@
+{
+  "TYPES": {
+    "Actor": {
+      "troubleshooter": "Troubleshooter"
+    }
+  },
+  "FRIEND_COMPUTER": {
+    "Offline": "Friend Computer is offline. Please remain calm and continue to be happy.",
+    "OpenConsole": "Open GM console",
+    "GmAppUrl": "GM console URL",
+    "GmAppUrlHint": "Address of the Friend Computer GM app on this machine.",
+    "OOC": "OOC \u2014 use to inform the narrative, not to metagame"
+  }
+}

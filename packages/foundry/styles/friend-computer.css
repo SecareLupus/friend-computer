@@ -1,0 +1,9 @@
+.fc-sheet { display: grid; gap: 0.75rem; padding: 0.5rem; }
+.fc-sheet fieldset { display: grid; gap: 0.4rem; border: 1px solid var(--color-border, #999); border-radius: 4px; padding: 0.5rem; }
+.fc-sheet label { display: grid; gap: 0.15rem; }
+.fc-sheet label.fc-inline { display: flex; gap: 0.4rem; align-items: center; }
+.fc-sheet textarea { min-height: 4rem; }
+.fc-card { display: grid; gap: 0.25rem; }
+.fc-card .fc-dice { font-family: monospace; }
+.fc-card .fc-attention { color: #c22; font-weight: bold; }
+.fc-ooc { background: #553; color: #ffd; padding: 0.15rem 0.35rem; border-radius: 3px; font-size: 0.85em; margin-bottom: 0.3rem; }

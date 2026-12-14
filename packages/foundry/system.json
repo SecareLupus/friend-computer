@@ -1,0 +1,36 @@
+{
+  "id": "friend-computer",
+  "title": "Friend Computer",
+  "description": "An unofficial toolkit for Paranoia: Perfect Edition. Foundry is an input/output device for the Friend Computer GM app, which runs the rules. Not affiliated with or endorsed by Mongoose Publishing.",
+  "version": "0.0.0",
+  "compatibility": {
+    "minimum": "14",
+    "verified": "14.371"
+  },
+  "authors": [
+    {
+      "name": "Desmond Duval",
+      "url": "https://github.com/SecareLupus"
+    }
+  ],
+  "url": "https://github.com/SecareLupus/friend-computer",
+  "esmodules": [
+    "dist/friend-computer.mjs"
+  ],
+  "styles": [
+    "styles/friend-computer.css"
+  ],
+  "languages": [
+    {
+      "lang": "en",
+      "name": "English",
+      "path": "lang/en.json"
+    }
+  ],
+  "documentTypes": {
+    "Actor": {
+      "troubleshooter": {}
+    }
+  },
+  "socket": false
+}

@@ -15,7 +15,10 @@
     "lint": "eslint .",
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm test",
-    "dev:gm": "npm run dev -w @friend-computer/gm-app"
+    "dev:gm": "npm run dev -w @friend-computer/gm-app",
+    "link:foundry": "node scripts/link-foundry.mjs",
+    "build:foundry": "npm run build -w @friend-computer/foundry",
+    "watch:foundry": "npm run watch -w @friend-computer/foundry"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

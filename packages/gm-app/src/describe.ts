@@ -19,6 +19,8 @@ export function describeEvent(e: GameEvent): string {
   switch (e.type) {
     case "nodeRolled":
       return `${e.label ? `${e.label} — ` : ""}${describeRoll(e.result)}`;
+    case "noteSent":
+      return `${e.by.kind === "player" ? "[OOC] " : ""}Note to ${e.to.join(", ")}: ${e.text}`;
     case "draftCreated":
       return `Draft #${String(e.draft.id)} created`;
     case "draftDiscarded":
