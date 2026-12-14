@@ -27,7 +27,18 @@ npm install
 npm run check   # typecheck + lint + test
 ```
 
-Run the GM console: `npm run dev:gm`, then open <http://localhost:47321>.
+Run the GM console: `npm run dev:gm` (serves <http://localhost:47321>).
+
+### Foundry VTT (V14)
+
+```sh
+npm run link:foundry    # symlink packages/foundry into Foundry's Data/systems (once)
+npm run build:foundry   # or watch:foundry while developing
+```
+
+Create a world on the **Friend Computer** system. As GM, open the console from a
+Troubleshooter sheet or with Ctrl+Shift+F, and allow the connection once in the
+console. See [`docs/spikes/gm-app-link.md`](docs/spikes/gm-app-link.md).
 
 ### Your rulebooks
 

@@ -1,6 +1,6 @@
 # M0 — Foundations (walking skeleton)
 
-**Status:** Draft, awaiting review.
+**Status:** Complete except the rules inventory check (Desmond).
 
 ## Goal
 
@@ -74,7 +74,7 @@ and Foundry on a LAN server. Candidates, in order:
 **Status:** candidate 1 was built as part of task 6 (end-to-end testing needs a link,
 and a throwaway loopback would duplicate it). Player clients reach the GM client with
 Foundry's `User#query`, whose handler receives the server-authenticated sender.
-Remaining work here: the test matrix and the write-up.
+Matrix run and written up: see `docs/spikes/gm-app-link.md`. **Done.**
 
 Test matrix: {same machine, LAN server} × {Chrome, Firefox} × {Foundry over HTTP,
 HTTPS}. Also test: GM app closed mid-session → actions refused cleanly; reopened →
@@ -107,18 +107,21 @@ Output: a short write-up in `docs/spikes/gm-app-link.md` with results and the ch
 - I draft the structure; Desmond checks it against the book.
 
 ### 9. CI
-- GitHub Actions: typecheck, lint, test.
-- Set up after the GitHub repo exists (needs your go-ahead).
+- GitHub Actions (`.github/workflows/ci.yml`): `npm ci`, typecheck, lint, test, then
+  build the Foundry system and the GM app. Node version from `.nvmrc`.
 
 ## Exit criteria
 
-- [ ] `npm test` passes; core has no DOM, network or Foundry imports (enforced by lint).
-- [ ] The end-to-end slice in **Goal** works in a real Foundry world with one GM and
+- [x] `npm test` passes; core has no DOM, network or Foundry imports (enforced by
+      compiler and lint).
+- [x] The end-to-end slice in **Goal** works in a real Foundry world with one GM and
       two player clients.
-- [ ] Spike write-up done and link approach chosen.
-- [ ] Adapter contract doc written.
-- [ ] Rules inventory checked against the book.
-- [ ] Slice works with Foundry on the same machine **and** on a LAN server.
+- [x] Spike write-up done and link approach chosen (popup + `postMessage`).
+- [x] Adapter contract doc written.
+- [ ] Rules inventory checked against the book. *(Desmond)*
+- [x] Slice works with Foundry on the same machine **and** on a LAN address
+      (HTTP and HTTPS, Chromium and Firefox). A separate LAN host is untested.
+- [ ] CI green on GitHub. *(Needs the push.)*
 
 ## Open questions
 

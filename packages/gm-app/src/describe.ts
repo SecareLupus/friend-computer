@@ -1,11 +1,25 @@
-import type { Audience, GameEvent, Issuer, NodeRollResult } from "@friend-computer/core";
+import type { Audience, BridgeUser, GameEvent, Issuer, NodeRollResult, PlayerId } from "@friend-computer/core";
+
+/** Display names reported by the connected VTT. Unknown ids are shown as-is. */
+const names = new Map<PlayerId, string>();
+
+export function setUserNames(users: readonly BridgeUser[]): void {
+  names.clear();
+  for (const u of users) names.set(u.id, u.name);
+}
+
+export function nameOf(id: PlayerId): string {
+  return names.get(id) ?? id;
+}
+
+const nameList = (ids: readonly PlayerId[]) => ids.map(nameOf).join(", ");
 
 export function describeIssuer(by: Issuer): string {
-  return by.kind === "gm" ? "GM" : by.playerId;
+  return by.kind === "gm" ? "GM" : nameOf(by.playerId);
 }
 
 export function describeAudience(a: Audience): string {
-  const base = a.kind === "gm" ? "GM only" : a.kind === "all" ? "everyone" : `players: ${a.playerIds.join(", ")}`;
+  const base = a.kind === "gm" ? "GM only" : a.kind === "all" ? "everyone" : `players: ${nameList(a.playerIds)}`;
   return "excludeGm" in a && a.excludeGm === true ? `${base} (hidden from GM)` : base;
 }
 
@@ -20,7 +34,7 @@ export function describeEvent(e: GameEvent): string {
     case "nodeRolled":
       return `${e.label ? `${e.label} — ` : ""}${describeRoll(e.result)}`;
     case "noteSent":
-      return `${e.by.kind === "player" ? "[OOC] " : ""}Note to ${e.to.join(", ")}: ${e.text}`;
+      return `${e.by.kind === "player" ? "[OOC] " : ""}Note to ${nameList(e.to)}: ${e.text}`;
     case "draftCreated":
       return `Draft #${String(e.draft.id)} created`;
     case "draftDiscarded":

@@ -9,7 +9,7 @@ import {
   type RequestedAudience,
 } from "@friend-computer/core";
 import { isVttOriginAllowed, vttBridge } from "./bridge.js";
-import { describeAudience, describeEvent, describeIssuer, describeRoll } from "./describe.js";
+import { describeAudience, describeEvent, describeIssuer, describeRoll, nameOf, setUserNames } from "./describe.js";
 import { webStorageStore } from "./store.js";
 
 const STORAGE_KEY = "friend-computer:state";
@@ -62,7 +62,7 @@ function renderDrafts(host: Host): void {
     const text = document.createElement("div");
     const ev = draft.event;
     text.textContent =
-      ev.type === "nodeRolled" ? `${ev.label ? `${ev.label} — ` : ""}${describeRoll(ev.result)}` : `Note to ${ev.to.join(", ")}: ${ev.text}`;
+      ev.type === "nodeRolled" ? `${ev.label ? `${ev.label} — ` : ""}${describeRoll(ev.result)}` : `Note to ${ev.to.map(nameOf).join(", ")}: ${ev.text}`;
     const meta = document.createElement("div");
     meta.className = "meta";
     meta.textContent = `Draft #${String(draft.id)} · will go to ${describeAudience(ev.audience)}`;
@@ -141,6 +141,7 @@ function vttAdapter(): Adapter | undefined {
 }
 
 function renderUsers(users: readonly BridgeUser[]): void {
+  setUserNames(users);
   const list = $<HTMLUListElement>("#vtt-users");
   list.replaceChildren(
     ...users.map((u) => {
