@@ -1,6 +1,6 @@
 # M0 — Foundations (walking skeleton)
 
-**Status:** Complete except the rules inventory check (Desmond).
+**Status:** Complete.
 
 ## Goal
 
@@ -104,7 +104,7 @@ Output: a short write-up in `docs/spikes/gm-app-link.md` with results and the ch
 ### 8. Perfect Edition rules inventory
 - `docs/rules/inventory.md`: each mechanic → engine module → milestone, with a page
   reference. Paraphrase only, never quote the book (keeps the repo IP-clean).
-- I draft the structure; Desmond checks it against the book.
+- Drafted and checked row by row against the book text; Desmond rules on gaps.
 
 ### 9. CI
 - GitHub Actions (`.github/workflows/ci.yml`): `npm ci`, typecheck, lint, test, then
@@ -118,10 +118,10 @@ Output: a short write-up in `docs/spikes/gm-app-link.md` with results and the ch
       two player clients.
 - [x] Spike write-up done and link approach chosen (popup + `postMessage`).
 - [x] Adapter contract doc written.
-- [ ] Rules inventory checked against the book. *(Desmond)*
+- [x] Rules inventory checked against the book (every row; corrections applied).
 - [x] Slice works with Foundry on the same machine **and** on a LAN address
       (HTTP and HTTPS, Chromium and Firefox). A separate LAN host is untested.
-- [ ] CI green on GitHub. *(Needs the push.)*
+- [x] CI green on GitHub (first run on `8d4d39d`).
 
 ## Open questions
 

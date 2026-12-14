@@ -200,3 +200,7 @@ mechanics (pp. 134–135), so cards are a presentation of engine state; they add
 - **Clones:** track both the clone **number** (identity; +1 per death; part of the name)
   and clones **remaining** (a pool that can be increased or depleted). Gaining a clone
   adds to the pool. This replaces the book's "lower the clone number" mechanism.
+- **Situational penalties:** the GM may add NODE penalties on any roll, not only in
+  combat (the book lists them under combat, p. 137).
+- **Troubleshooter of the Weekcycle:** the book gives two vote procedures (pp. 13, 26).
+  The GM breaks ties, and may give the award to all tied Troubleshooters.
