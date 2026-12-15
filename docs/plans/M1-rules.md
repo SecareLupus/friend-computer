@@ -189,21 +189,41 @@ by a human before any public listing (D18).
     restart mid-session. Runs locally with `npm run e2e`; not in CI, because the
     Foundry server is licensed and can't be downloaded there.
 
+**Phase D done.** As built:
+- *Guided creation* (`core/creation.ts`): the GM starts it with the connected players in
+  clockwise order and the tables from the content package (core holds no book data);
+  players fill in name, service group, secret society, mutant power and buttons from
+  their Foundry panel. Skill draft per p20, with the start seat moving clockwise each
+  round and the p21 rule for an already-rated Skill (next open Skill down the list,
+  Violence wraps to Brains); or the non-competitive option. The GM can act for any seat
+  and finishes, which derives Stats (before modifiers), applies group and society
+  modifiers capped at ±5, and gives 8 Moxie, 200 XP and the p21 gear. Society and power
+  stay secret during creation too. Draft picks are public chat cards.
+- *Service group* is now a public character field (p20); it was missing.
+- *Play-through:* `e2e/play-through.mjs`, `npm run e2e`. Starts its own GM server with a
+  throwaway game; GM + two players; creation, open and secret rolls, a blind spend, a GM
+  server SIGKILL mid-roll, player and console reloads, combat with armour, death and
+  clone, an accusation; secrets checked against every Foundry document on the other
+  player's client. Passed three runs in a row.
+- *Found by it:* live updates replaced the player panel while someone was typing, losing
+  focus (and, in a race, their input). The panel now keeps values, focus and the caret
+  across re-renders.
+
 Unit tests come with every task; the core rules aim for full branch coverage.
 
 ## Exit criteria
 
-- [ ] Every M1 inventory row is implemented, or marked ✋ with GM prompts, or
+- [x] Every M1 inventory row is implemented, or marked ✋ with GM prompts, or
       explicitly deferred with a reason.
 - [x] A full negotiated roll, open and secret, works end to end in Foundry.
 - [x] A combat with at least two Troubleshooters and armour resolves correctly.
 - [x] A Troubleshooter can die and come back as the next clone.
 - [x] No secret field appears in any Foundry document (test plus manual check).
-- [ ] Restarting the GM server, reloading the console, or reloading any Foundry client
-      loses nothing. *(Server crash (`kill -9`) mid-roll and a player reload verified in
-      Phase B; the full check belongs to the task 16 play-through.)*
+- [x] Restarting the GM server, reloading the console, or reloading any Foundry client
+      loses nothing. *(The play-through crashes the server mid-roll and reloads the
+      console and a player.)*
 - [x] The GM server rejects requests with a wrong Host, Origin or token.
-- [ ] `npm test` and the local `npm run e2e` play-through pass.
+- [x] `npm test` and the local `npm run e2e` play-through pass.
 
 ## Open questions
 

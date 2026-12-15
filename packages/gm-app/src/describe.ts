@@ -98,6 +98,23 @@ export function describeEvent(e: GameEvent, characterName: (id: string) => strin
       return `Auto-publish ${e.eventType}: ${e.enabled ? "on" : "off"}`;
     case "characterChanged":
       return e.change === "updated" && e.reason ? `${e.name}: ${e.reason}` : `Character ${e.name} ${e.change}${e.reason ? ` (${e.reason})` : ""}`;
+    case "creationUpdated":
+      switch (e.change) {
+        case "started":
+          return `Character creation started (${e.mode === "free" ? "non-competitive" : "Skill draft"})`;
+        case "details":
+          return `${e.playerId !== undefined ? nameOf(e.playerId) : "A player"} updated their Troubleshooter`;
+        case "drafted": {
+          const p = e.pick;
+          if (!p) return "Draft pick";
+          return `${nameOf(p.picker)} takes ${SKILL_LABELS[p.skill]} +${String(p.round)}; ${nameOf(p.receiver)} gets ${SKILL_LABELS[p.receiverSkill]} −${String(p.round)}`;
+        }
+        case "finished":
+          return "Character creation finished";
+        case "cancelled":
+          return "Character creation cancelled";
+      }
+      return "Character creation";
     case "combatUpdated":
       return e.combat ? `Combat: ${COMBAT_CHANGES[e.change]} (round ${String(e.combat.round)})` : "Combat ended";
     case "accusationUpdated": {

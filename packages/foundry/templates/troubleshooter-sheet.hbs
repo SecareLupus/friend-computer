@@ -4,6 +4,7 @@
     <h1>{{sheet.fullName}}</h1>
     <p>
       Clearance {{sheet.c.clearance}} · Clone #{{sheet.c.cloneNumber}} ({{sheet.c.clonesRemaining}} left)
+      {{#if sheet.c.serviceGroup}} · {{sheet.c.serviceGroup}}{{/if}}
       {{#if sheet.c.mbd}} · MBD {{sheet.c.mbd}}{{/if}}
     </p>
     <p>

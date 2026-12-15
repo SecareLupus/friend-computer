@@ -1,4 +1,4 @@
-import type { Audience, GameEvent, NodeRollResult, RollChange, RollView } from "@friend-computer/core";
+import { SKILL_LABELS, type Audience, type GameEvent, type NodeRollResult, type RollChange, type RollView } from "@friend-computer/core";
 
 /**
  * Pure helpers that turn engine events into Foundry chat message data.
@@ -134,6 +134,19 @@ export function chatDataFor(
         dismissed: "Dismissed.",
       };
       return card(`<div class="fc-card"><strong>Accusation</strong><span>${head}</span><span>${verdict[event.change]}</span></div>`);
+    }
+    case "creationUpdated": {
+      const p = event.pick;
+      if (event.change === "drafted" && p) {
+        const skill = (s: keyof typeof SKILL_LABELS) => escapeHtml(SKILL_LABELS[s]);
+        const moved = p.receiverSkill !== p.skill ? ` (already rated ${skill(p.skill)})` : "";
+        return card(
+          `<div class="fc-card"><strong>Skill draft, round ${String(p.round)}</strong><span>${escapeHtml(nameOf(p.picker))} takes ${skill(p.skill)} +${String(p.round)}.</span><span>${escapeHtml(nameOf(p.receiver))} gets ${skill(p.receiverSkill)} −${String(p.round)}${moved}. Blame them.</span></div>`,
+        );
+      }
+      if (event.change === "started") return card(`<div class="fc-card"><strong>Character creation begins.</strong><span>Open your Friend Computer panel.</span></div>`);
+      if (event.change === "finished") return card(`<div class="fc-card"><strong>Your Troubleshooters are ready.</strong><span>Check your sheet.</span></div>`);
+      return undefined;
     }
     case "powerUpdated":
     case "favourUpdated":

@@ -45,3 +45,4 @@ dialog::backdrop { background: rgb(0 0 0 / 60%); }
 input.num { width: 4.5rem; } input.reason { width: 100%; margin-top: 0.3rem; }
 ol.initiative { list-style: decimal inside; }
 .item-effect .live { color: var(--fg); font-weight: bold; }
+ol.seats li.picking { border-left: 3px solid var(--red); padding-left: 0.4rem; }

@@ -134,6 +134,8 @@ export interface Character {
   /** Pool of clones left after the current one (D20). */
   readonly clonesRemaining: number;
   readonly mbd?: Mbd;
+  /** Public (p20). Free text, so the GM can enter anything. */
+  readonly serviceGroup?: string;
   readonly stats: Readonly<Record<Stat, number>>;
   readonly skills: Readonly<Record<Skill, number>>;
   readonly moxie: number;
@@ -222,7 +224,7 @@ export function validateCharacterData(input: unknown): CharacterData | string {
   const c = input;
   const known = new Set([
     "owner", "name", "clearance", "sector", "cloneNumber", "clonesRemaining", "mbd", "stats", "skills", "moxie",
-    "wounds", "treasonStars", "xp", "buttons", "missionObjective", "gear", "secret", "losingIt", "throttled",
+    "wounds", "treasonStars", "xp", "buttons", "missionObjective", "gear", "secret", "losingIt", "throttled", "serviceGroup",
   ]);
   const unknown = Object.keys(c).find((k) => !known.has(k));
   if (unknown !== undefined) return `unknown character field: ${unknown}`;
@@ -249,6 +251,7 @@ export function validateCharacterData(input: unknown): CharacterData | string {
     return "buttons must have violence and treason lists";
   }
   if (c.missionObjective !== undefined && !isText(c.missionObjective, MAX_TEXT)) return "missionObjective too long";
+  if (c.serviceGroup !== undefined && (!isText(c.serviceGroup, 100) || c.serviceGroup.trim() === "")) return "serviceGroup must be 1–100 characters";
   if (c.losingIt !== undefined && (!isText(c.losingIt, MAX_TEXT) || c.losingIt.trim() === "")) return "losingIt must name a button";
   if (c.throttled !== undefined && !isInt(c.throttled, 0, CLEARANCES.length)) return "throttled must be a small non-negative integer";
   const gear = gearList(c.gear, "gear");

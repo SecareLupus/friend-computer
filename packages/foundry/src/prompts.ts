@@ -1,4 +1,7 @@
 import {
+  currentPicker,
+  draftDone,
+  missingFor,
   fullName,
   initiativeOrder,
   SKILL_LABELS,
@@ -61,7 +64,75 @@ export function promptsFor(view: PlayerView): Prompt[] {
 
 /** Something in the view waits on this player (a roll step or a priced favour). */
 export function needsPlayer(view: PlayerView): boolean {
-  return promptsFor(view).some((p) => p.kind !== "wait") || view.favours.some((f) => f.phase === "priced");
+  return promptsFor(view).some((p) => p.kind !== "wait") || view.favours.some((f) => f.phase === "priced") || creationNeedsMe(view);
+}
+
+/** Creation is running and this player has something to do: a pick, or their seat is incomplete. */
+export function creationNeedsMe(view: PlayerView): boolean {
+  const c = view.creation;
+  if (!c) return false;
+  const seat = c.seats.find((s) => s.playerId === view.playerId);
+  if (!seat) return false;
+  const picker = currentPicker(c);
+  // In a draft, Skills come only by turns, so they don't count as something to do now.
+  const todo = missingFor(c, seat).filter((m) => c.mode === "free" || m !== "Skills");
+  return (picker !== undefined && c.seats[picker]?.playerId === view.playerId) || todo.length > 0;
+}
+
+/** The creation section of the panel: my picks form, the draft (or my free ratings), and everyone's progress. */
+export function creationHtml(view: PlayerView, userName: (id: string) => string): string {
+  const c = view.creation;
+  if (!c) return "";
+  const seat = c.seats.find((s) => s.playerId === view.playerId);
+  const t = c.tables;
+  const rating = (v: number | undefined) => (v === undefined ? "" : `${v > 0 ? "+" : ""}${String(v)}`);
+  const parts: string[] = [];
+  const picker = currentPicker(c);
+  const pickerSeat = picker !== undefined ? c.seats[picker] : undefined;
+  const status =
+    c.mode === "free"
+      ? "Rate your own Skills: one each of +1…+5 and −1…−5. Guns stays +2."
+      : draftDone(c)
+        ? "The Skill draft is complete."
+        : `Skill draft, round ${String(c.round)}: ${pickerSeat?.playerId === view.playerId ? "<strong>your pick</strong>" : `${escapeHtml(userName(pickerSeat?.playerId ?? ""))} picks`}. You pick a Skill at +${String(c.round)}; the next player clockwise takes it at −${String(c.round)}.`;
+  parts.push(`<header><strong>Character creation</strong></header><p>${status}</p>`);
+
+  if (seat) {
+    const sel = (name: string, list: readonly { id: string; name: string }[], value: string | undefined, label: string) =>
+      `<label>${label} <select name="${name}">${opts([["", "—"], ...list.map((x) => [x.id, x.name] as const)], value ?? "")}</select></label>`;
+    const missing = missingFor(c, seat);
+    parts.push(`<div class="fc-form fc-creation-details">
+      <label>Clone name <input type="text" name="cname" maxlength="40" value="${escapeHtml(seat.name ?? "")}"></label>
+      ${sel("serviceGroupId", t.serviceGroups, seat.serviceGroupId, "Service group (public)")}
+      ${sel("societyId", t.societies, seat.societyId, "Secret society (secret)")}
+      ${sel("powerId", t.powers, seat.powerId, "Mutant power (secret)")}
+      <label>Violence button <input type="text" name="violenceButton" maxlength="500" value="${escapeHtml(seat.violenceButton ?? "")}"></label>
+      <label>Treason button <input type="text" name="treasonButton" maxlength="500" value="${escapeHtml(seat.treasonButton ?? "")}"></label>
+      <button type="button" data-action="fcCreationDetails">Save</button>
+      <p class="fc-muted">${missing.length > 0 ? `Still needed: ${escapeHtml(missing.join(", "))}` : "All set. Waiting for the GM to finish."}</p></div>`);
+    if (pickerSeat?.playerId === view.playerId) {
+      const open = SKILLS.filter((s) => seat.skills[s] === undefined).map((s) => [s, SKILL_LABELS[s]] as const);
+      parts.push(`<div class="fc-row fc-draft"><select name="draftSkill">${opts(open, open[0]?.[0] ?? "")}</select>
+        <button type="button" data-action="fcDraft">Take +${String(c.round)}</button></div>`);
+    }
+    if (c.mode === "free") {
+      const all = SKILLS.filter((s) => s !== "guns").map((s) => [s, SKILL_LABELS[s]] as const);
+      const current = (v: number) => SKILLS.find((s) => seat.skills[s] === v) ?? "";
+      const rows = [5, 4, 3, 2, 1, -1, -2, -3, -4, -5]
+        .map((v) => `<label>${v > 0 ? "+" : "−"}${String(Math.abs(v))} <select name="free${String(v)}">${opts([["", "—"], ...all], current(v))}</select></label>`)
+        .join("");
+      parts.push(`<details class="fc-actions"${Object.keys(seat.skills).length === 11 ? "" : " open"}><summary>Your Skill ratings</summary><div class="fc-form fc-free">${rows}
+        <button type="button" data-action="fcFreeSkills">Save ratings</button></div></details>`);
+    }
+  }
+  const table = c.seats
+    .map((s) => {
+      const cells = SKILLS.map((k) => `<td>${rating(s.skills[k])}</td>`).join("");
+      return `<tr${s.playerId === pickerSeat?.playerId ? ' class="fc-picking"' : ""}><th>${escapeHtml(s.name ?? userName(s.playerId))}</th>${cells}</tr>`;
+    })
+    .join("");
+  parts.push(`<table class="fc-skills"><thead><tr><th></th>${SKILLS.map((k) => `<th title="${escapeHtml(SKILL_LABELS[k])}">${escapeHtml(SKILL_LABELS[k].slice(0, 4))}</th>`).join("")}</tr></thead><tbody>${table}</tbody></table>`);
+  return `<section class="fc-prompt fc-creation">${parts.join("")}</section>`;
 }
 
 /**

@@ -38,7 +38,7 @@ Page numbers are the book's printed page numbers.
 | Shortfall consequences | Outside combat: one consequence per missing success; GM chooses kind. In combat a failure is a wound instead | 28, 33 | `roll` ✅ | M1 | ✋ Engine reports the shortfall count only |
 | Situational penalties | GM may add NODE penalties (distance, movement, complaining) | 137, 11 | `roll` ✅ | M1 | ✋ Free modifier on the roll. Book lists these for combat only. **D20:** allowed on any roll |
 | Success modifiers | Some effects add/remove successes after the roll, not dice (armour removes 1 per Level) | 33, 37–41, 137 | `roll` ✅ | M1 | **D20 (house rule):** gear + armour, then modifiers, are declared before the roll; Moxie flips after |
-| GM fiat | GM may override any rule at any time | 12, 32, 54–55, 137 | all | M1 | Every computed result must be GM-overridable |
+| GM fiat | GM may override any rule at any time | 12, 32, 54–55, 137 | all ✅ | M1 | Every computed result must be GM-overridable. Done: full-record character edits, roll adjustments, consequence buttons |
 
 ## Moxie
 
@@ -70,12 +70,12 @@ Page numbers are the book's printed page numbers.
 
 | Mechanic | Rule (paraphrased) | Pages | Module | M | Notes |
 |---|---|---|---|---|---|
-| Skill draft | Round-robin: one player sets a Skill to +N and the next player clockwise must take it at −N; rounds N = 1…5, new starting player each round; Guns starts at +2 | 20–21 | `creation` | M1 | Multi-player, so a natural fit for the engine; collision rule moves to the next unrated Skill in sheet order |
-| Non-competitive option | Each player gives five Skills +1…+5 and five others −1…−5, one of each value; Guns +2; the rest 0 | 21 | `creation` | M1 | |
-| Stat derivation | Stat = number of its Skills that are positive (0–4) | 20 | `creation` | M1 | Computed before group/society modifiers |
-| Creation picks | Service group (GM may let players choose), secret society and mutant power, each from its table | 16, 20–21 | `creation` + `content` | M1 | |
-| Group/society modifiers | Service group: +1 Stat, −1 to two Skills. Society: +2/−2 to two Skills, never Stats. Cap ±5; any excess is lost | 21–22 | `creation` + `content` | M1 | Paraphrased data (D18); verify cells against the PDF, extraction split them. p21 example contradicts the table for one group. |
-| Starting state | 8 Moxie, 200 XP, no wounds or flags, clone #1 of 6, objective blank until briefing; assigned gear = Red laser pistol + Red reflec armour | 17, 20, 21, 35 | `creation` | M1 | |
+| Skill draft | Round-robin: one player sets a Skill to +N and the next player clockwise must take it at −N; rounds N = 1…5, new starting player each round; Guns starts at +2 | 20–21 | `creation` ✅ | M1 | Multi-player, so a natural fit for the engine; collision rule moves to the next unrated Skill in sheet order |
+| Non-competitive option | Each player gives five Skills +1…+5 and five others −1…−5, one of each value; Guns +2; the rest 0 | 21 | `creation` ✅ | M1 | |
+| Stat derivation | Stat = number of its Skills that are positive (0–4) | 20 | `creation` ✅ | M1 | Computed before group/society modifiers |
+| Creation picks | Service group (GM may let players choose), secret society and mutant power, each from its table | 16, 20–21 | `creation` + `content` ✅ | M1 | |
+| Group/society modifiers | Service group: +1 Stat, −1 to two Skills. Society: +2/−2 to two Skills, never Stats. Cap ±5; any excess is lost | 21–22 | `creation` + `content` ✅ | M1 | Paraphrased data (D18); verify cells against the PDF, extraction split them. p21 example contradicts the table for one group. |
+| Starting state | 8 Moxie, 200 XP, no wounds or flags, clone #1 of 6, objective blank until briefing; assigned gear = Red laser pistol + Red reflec armour | 17, 20, 21, 35 | `creation` ✅ | M1 | |
 
 ## Combat, initiative, wounds
 
@@ -137,7 +137,7 @@ Page numbers are the book's printed page numbers.
 | Item catalogue | Weapons, armour, apps, drugs, restraints, misc | 38–42, 52 | `content` ✅ | M1 | Paraphrased mechanics data (D18) |
 | Mutant power use | Secret note to GM (target, power, 1–5 Moxie); a cover action is announced aloud and always fails; its roll, at a GM-set DIFF, sets how well the power works. Something always happens, but the GM decides what (can misfire); an illegible note gets the worst result | 31, 42–43 | `powers` ✅ | M1 | Secret note = GM-only player action. Fits D5/D6. ✋ |
 | Power list | 16 powers with example mishaps | 23, 44–45 | `content` ✅ | M1 | Paraphrased mechanics data (D18). Creation table omits one power. |
-| Coretech | AR overlay (names, stars), messaging, recording, memory backup | 30, 138 | adapters | M1 | Messaging = player notes (D6) |
+| Coretech | AR overlay (names, stars), messaging, recording, memory backup | 30, 138 | adapters ✅ | M1 | Messaging = player notes (D6), delivered privately. Overlay = actor names and the sheet. Recording and memory backup are narrative: nothing to model |
 | Deadzones | No Coretech, no Computer observation | 30, 45 | `scene` | M2 | A scene flag; affects star display |
 | NPC types | "Somebody" (detailed, no stats) and "Nobody" (quirks, looks, plans) | 48–51 | `npc` | M2 | Generator target; book's random lists = content pack |
 | Cards (from Red Clearance Edition) | Optional in Perfect Edition; action cards as inspiration only | 135 | UI | — | **D19:** cards are how the UI shows actions and inventory; no card mechanics |

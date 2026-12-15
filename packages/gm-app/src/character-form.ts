@@ -119,6 +119,7 @@ export function characterForm(c: CharacterData | undefined, users: readonly Brid
       h("label", {}, "Clone #", num("cloneNumber", d.cloneNumber, 1, 999)),
       h("label", {}, "Clones remaining", num("clonesRemaining", d.clonesRemaining, 0, 999)),
       h("label", {}, "Player", h("select", { name: "owner" }, ...options(ownerOptions, d.owner ?? ""))),
+      h("label", {}, "Service group", h("input", { name: "serviceGroup", value: d.serviceGroup ?? "", maxlength: 100, list: "service-groups" })),
       h("label", {}, "MBD", h("select", { name: "mbd" }, ...options([["", "—"], ...MBDS.map((m): [string, string] => [m, MBD_LABELS[m]])], d.mbd ?? ""))),
       h("label", {}, "Moxie", num("moxie", d.moxie, 0, 8)),
       h("label", {}, "Treason Stars", num("treasonStars", d.treasonStars, 0, 5)),
@@ -173,6 +174,7 @@ export function readCharacterForm(form: HTMLFormElement, previous?: CharacterDat
   const opt = (k: string) => (str(k).trim() === "" ? undefined : str(k).trim());
   const owner = opt("owner");
   const mbd = opt("mbd") as Mbd | undefined;
+  const serviceGroup = opt("serviceGroup");
   const missionObjective = opt("missionObjective");
   const society = opt("society");
   const mutantPower = opt("mutantPower");
@@ -202,6 +204,7 @@ export function readCharacterForm(form: HTMLFormElement, previous?: CharacterDat
     },
     ...(owner !== undefined && { owner }),
     ...(mbd !== undefined && { mbd }),
+    ...(serviceGroup !== undefined && { serviceGroup }),
     ...(missionObjective !== undefined && { missionObjective }),
     // Not on the form; changed through their own actions.
     ...(previous?.losingIt !== undefined && { losingIt: previous.losingIt }),

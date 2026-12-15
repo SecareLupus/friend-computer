@@ -1,5 +1,6 @@
 import type { CharacterData, CharacterId, Clearance, Skill, Stat, Wound } from "./character.js";
 import type { CombatChange, CombatState } from "./combat.js";
+import type { CreationTables, DraftPick } from "./creation.js";
 import type { Accusation, Correction, FavourRequest, PowerUse } from "./consequences.js";
 import type { RollChange, RollEffect, RollId, RollView } from "./roll.js";
 
@@ -92,6 +93,14 @@ export type ContentEvent = EventBase &
         readonly type: "rollUpdated";
         readonly change: RollChange;
         readonly roll: RollView;
+      }
+    | {
+        /** Character creation. Draft picks are public; details are GM-only and carry no picks. */
+        readonly type: "creationUpdated";
+        readonly change: "started" | "details" | "drafted" | "finished" | "cancelled";
+        readonly mode?: "draft" | "free";
+        readonly playerId?: PlayerId;
+        readonly pick?: DraftPick;
       }
     | {
         /** Initiative and rounds (p32). Public. `combat` is absent once it ends. */
@@ -257,6 +266,30 @@ export type Action =
   | (ActionBase & { readonly type: "passMoxie"; readonly rollId: RollId; readonly characterId: CharacterId })
   | (ActionBase & { readonly type: "closeMoxie"; readonly rollId: RollId })
   | (ActionBase & { readonly type: "cancelRoll"; readonly rollId: RollId })
+  // Guided creation (pp. 20–23). GM starts and finishes; players fill in their own seat.
+  | (ActionBase & {
+      readonly type: "startCreation";
+      /** Clockwise. Sectors come from the GM (p20: three random letters). */
+      readonly seats: readonly { readonly playerId: PlayerId; readonly sector: string }[];
+      readonly mode: "draft" | "free";
+      readonly tables: CreationTables;
+    })
+  | (ActionBase & {
+      readonly type: "setCreationDetails";
+      readonly playerId: PlayerId;
+      readonly name?: string;
+      readonly serviceGroupId?: string;
+      readonly societyId?: string;
+      readonly powerId?: string;
+      readonly violenceButton?: string;
+      readonly treasonButton?: string;
+      /** GM only. */
+      readonly sector?: string;
+    })
+  | (ActionBase & { readonly type: "draftSkill"; readonly skill: Skill })
+  | (ActionBase & { readonly type: "setFreeSkills"; readonly playerId: PlayerId; readonly ratings: Readonly<Partial<Record<Skill, number>>> })
+  | (ActionBase & { readonly type: "finishCreation" })
+  | (ActionBase & { readonly type: "cancelCreation" })
   // Combat (p32). GM runs it; players may bump their own Troubleshooter.
   | (ActionBase & {
       readonly type: "startCombat";

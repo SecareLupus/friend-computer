@@ -52,6 +52,24 @@ Create a world on the **Friend Computer** system. As GM, open the console from a
 Troubleshooter sheet or with Ctrl+Shift+F, and allow the connection once in the
 console. See [`docs/spikes/gm-app-link.md`](docs/spikes/gm-app-link.md).
 
+To make Troubleshooters, start **Character creation** in the console with the players
+who are connected. Each player fills in their own from the Friend Computer panel in
+Foundry (it opens itself), and the Skill draft runs there turn by turn. The GM can act
+for any seat, finishes creation, and can edit anything afterwards.
+
+### Play-through test
+
+`npm run e2e` plays a scripted session against a real local Foundry: guided creation,
+open and secret rolls, combat, a death and new clone, an accusation, and a GM server
+crash mid-roll, checking that no secret reaches another player's client. It is not run
+in CI, because the Foundry server is licensed.
+
+It needs Foundry running on <http://localhost:30000> (`FC_FOUNDRY_URL` to change) with a
+world on the Friend Computer system, a GM user and two player users without passwords
+(`FC_GM`, default `Gamemaster`; `FC_PLAYERS`, default `Player2,Player3`), and port 47321
+free (the script starts its own GM server with a throwaway game). Install the browser
+once with `npx playwright install chromium`. `FC_HEADED=1` shows the browsers.
+
 ### Your rulebooks
 
 Put your own PDFs in `books/`. The folder is git-ignored: rulebooks are copyrighted

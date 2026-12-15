@@ -1,5 +1,6 @@
 import type { Character, CharacterId, SecretSide } from "./character.js";
 import type { CombatState } from "./combat.js";
+import { publicSeat, type CreationState } from "./creation.js";
 import type { Accusation, FavourRequest, PowerUse } from "./consequences.js";
 import { redactRoll, type RollView } from "./roll.js";
 import type { GameState } from "./state.js";
@@ -23,6 +24,8 @@ export interface PlayerView {
   readonly rolls: readonly RollView[];
   /** Public. */
   readonly combat?: CombatState;
+  /** Creation in progress: this player's seat in full, others without society or power. */
+  readonly creation?: CreationState;
   /** Public accusations, plus private ones this player made. */
   readonly accusations: readonly Accusation[];
   /** This player's own open power uses and favour requests. */
@@ -56,6 +59,9 @@ export function projectForPlayer(state: GameState, playerId: PlayerId): PlayerVi
     secrets: Object.fromEntries(owned.map((c) => [c.id, c.secret])),
     rolls: state.rolls.filter((r) => !r.terms.secret || ownedIds.has(r.characterId)).map(redactRoll),
     ...(state.combat !== undefined && { combat: state.combat }),
+    ...(state.creation !== undefined && {
+      creation: { ...state.creation, seats: state.creation.seats.map((s) => (s.playerId === playerId ? s : publicSeat(s))) },
+    }),
     accusations: state.accusations.filter((a) => !a.private || ownedIds.has(a.accuserId)),
     powerUses: state.powerUses.filter((u) => ownedIds.has(u.characterId)),
     favours: state.favours.filter((f) => ownedIds.has(f.characterId)),

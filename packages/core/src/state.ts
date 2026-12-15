@@ -1,5 +1,6 @@
 import type { Character, CharacterId } from "./character.js";
 import type { CombatState } from "./combat.js";
+import type { CreationState } from "./creation.js";
 import type { Accusation, FavourRequest, PowerUse } from "./consequences.js";
 import type { RollSession } from "./roll.js";
 import { seedRng, type RngState } from "./rng.js";
@@ -19,6 +20,8 @@ export interface GameState {
   /** Roll sessions in progress (D17). Finished ones leave state; the log keeps them. */
   readonly rolls: readonly RollSession[];
   readonly nextRollId: number;
+  /** Guided character creation in progress, if any (pp. 20–23). */
+  readonly creation?: CreationState;
   /** The fight in progress, if any (p32). */
   readonly combat?: CombatState;
   /** Open accusations, waiting for the GM (pp. 45–46). */

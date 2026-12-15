@@ -1,6 +1,6 @@
 import type { Skill, Stat } from "@friend-computer/core";
 import { SYSTEM_ID } from "./constants.js";
-import { extrasHtml, needsPlayer, panelHtml, promptsFor } from "./prompts.js";
+import { creationHtml, extrasHtml, needsPlayer, panelHtml, promptsFor } from "./prompts.js";
 import type { UnstampedAction } from "./submit.js";
 import { currentView, privateFeed } from "./views.js";
 
@@ -80,6 +80,36 @@ export function createRollPanel(submit: (action: UnstampedAction) => Promise<voi
           const root = section(target);
           void submit({ type: "requestFavour", characterId: value(root, "me"), source: value(root, "source") === "secretSociety" ? "secretSociety" : "serviceGroup", request: value(root, "request") });
         },
+        fcCreationDetails(_event: Event, target: HTMLElement) {
+          const root = section(target);
+          const pick = (name: string) => {
+            const v = value(root, name);
+            return v === "" ? {} : { [name]: v };
+          };
+          void submit({
+            type: "setCreationDetails",
+            playerId: game.user.id,
+            name: value(root, "cname"),
+            violenceButton: value(root, "violenceButton"),
+            treasonButton: value(root, "treasonButton"),
+            ...pick("serviceGroupId"),
+            ...pick("societyId"),
+            ...pick("powerId"),
+          });
+        },
+        fcDraft(_event: Event, target: HTMLElement) {
+          const root = target.closest<HTMLElement>(".fc-draft");
+          void submit({ type: "draftSkill", skill: value(root, "draftSkill") as Skill });
+        },
+        fcFreeSkills(_event: Event, target: HTMLElement) {
+          const root = section(target);
+          const ratings: Partial<Record<Skill, number>> = {};
+          for (const v of [5, 4, 3, 2, 1, -1, -2, -3, -4, -5]) {
+            const skill = value(root, `free${String(v)}`);
+            if (skill !== "") ratings[skill as Skill] = v;
+          }
+          void submit({ type: "setFreeSkills", playerId: game.user.id, ratings });
+        },
         fcFavourAccept(_event: Event, target: HTMLElement) {
           void submit({ type: "acceptFavour", favourId: favourId(target) });
         },
@@ -91,7 +121,10 @@ export function createRollPanel(submit: (action: UnstampedAction) => Promise<voi
 
     override _renderHTML(): Promise<string> {
       const view = currentView();
-      return Promise.resolve(view ? panelHtml(view, promptsFor(view)) + extrasHtml(view, privateFeed()) : "<p>Waiting for Friend Computer…</p>");
+      const userName = (id: string) => game.users.get(id)?.name ?? "Unknown citizen";
+      return Promise.resolve(
+        view ? creationHtml(view, userName) + panelHtml(view, promptsFor(view)) + extrasHtml(view, privateFeed()) : "<p>Waiting for Friend Computer…</p>",
+      );
     }
 
     override _replaceHTML(result: unknown, content: HTMLElement): void {
@@ -104,12 +137,20 @@ export function createRollPanel(submit: (action: UnstampedAction) => Promise<voi
       for (const el of content.querySelectorAll<Field>(".fc-form input, .fc-form select")) {
         typed.set(key(el), el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked : el.value);
       }
+      // Keep focus and the caret too: other players' actions re-render the panel mid-typing.
+      const active = document.activeElement;
+      const focused = active instanceof HTMLInputElement || active instanceof HTMLSelectElement ? (content.contains(active) ? key(active) : undefined) : undefined;
+      const caret = active instanceof HTMLInputElement && active.type === "text" ? ([active.selectionStart, active.selectionEnd] as const) : undefined;
       content.innerHTML = String(result); // panelHtml/extrasHtml escape all dynamic text
       for (const d of content.querySelectorAll("details")) if (open.includes(d.querySelector("summary")?.textContent ?? "")) d.open = true;
       for (const el of content.querySelectorAll<Field>(".fc-form input:not([type=hidden]), .fc-form select")) {
         const v = typed.get(key(el));
         if (typeof v === "boolean" && el instanceof HTMLInputElement) el.checked = v;
         else if (typeof v === "string" && (el instanceof HTMLInputElement || [...el.options].some((o) => o.value === v))) el.value = v;
+        if (focused !== undefined && key(el) === focused) {
+          el.focus();
+          if (caret && el instanceof HTMLInputElement) el.setSelectionRange(caret[0], caret[1]);
+        }
       }
     }
   }

@@ -30,3 +30,8 @@
 .fc-roll-panel .fc-combat ol { margin: 0.2rem 0 0 1.2rem; padding: 0; }
 .fc-roll-panel input[name="bump"] { width: 3rem; }
 .fc-roll-panel .fc-feed ul { margin: 0.2rem 0 0; padding-left: 1rem; }
+.fc-roll-panel .fc-skills { font-size: 0.75rem; border-collapse: collapse; margin-top: 0.3rem; }
+.fc-roll-panel .fc-skills th, .fc-roll-panel .fc-skills td { padding: 0 0.2rem; text-align: center; }
+.fc-roll-panel .fc-skills tr.fc-picking th { color: #c22; }
+.fc-roll-panel .fc-free { grid-template-columns: repeat(5, 1fr); }
+.fc-roll-panel .fc-muted { opacity: 0.75; margin: 0; }

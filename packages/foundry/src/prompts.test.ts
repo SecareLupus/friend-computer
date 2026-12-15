@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blankCharacter, publicCharacter, type PlayerView, type RollView } from "@friend-computer/core";
 import { allSecrets, ownershipFor, planActorSync, viewFor } from "./mirror.js";
-import { extrasHtml, needsPlayer, panelHtml, promptsFor } from "./prompts.js";
+import { creationHtml, creationNeedsMe, extrasHtml, needsPlayer, panelHtml, promptsFor } from "./prompts.js";
 import { chatDataFor, rollStepHtml } from "./render.js";
 import { sheetContext } from "./sheet.js";
 
@@ -163,5 +163,52 @@ describe("Phase C panel", () => {
     const accusation = { id: 1, accuserId: "c1", accusedId: "c2", charge: "<Commie>", private: false, sameClearance: true };
     expect(chatDataFor({ id: 3, type: "accusationUpdated", by, audience: { kind: "all" }, change: "made", accusation }, [], "fc")?.content).toContain("&lt;Commie&gt;");
     expect(chatDataFor({ id: 4, type: "accusationUpdated", by, audience: { kind: "players", playerIds: ["alice"] }, change: "made", accusation: { ...accusation, private: true } }, [], "fc")).toBeUndefined();
+  });
+});
+
+describe("creation panel", () => {
+  const tables = {
+    serviceGroups: [{ id: "plc", name: "PLC", stat: "chutzpah" as const, minusSkills: ["program", "melee"] as ("program" | "melee")[] }],
+    societies: [{ id: "purge", name: "PURGE <x>", plusSkill: "demolition" as const, minusSkill: "stealth" as const }],
+    powers: [{ id: "tk", name: "Telekinesis" }],
+    startingGear: [],
+  };
+  const creation = (mode: "draft" | "free", over = {}) => ({
+    mode, tables, round: 1, startSeat: 0, turn: 0,
+    seats: [{ playerId: "alice", sector: "ZAP", skills: { guns: 2 }, ...over }, { playerId: "bob", sector: "BOO", skills: { guns: 2 } }],
+  });
+  const v = (c: ReturnType<typeof creation>, me = "alice") => ({ ...view([]), playerId: me, creation: c });
+  const name = (id: string) => (id === "alice" ? "Alice" : "Bob");
+
+  it("prompts the picker and anyone with an incomplete seat", () => {
+    expect(creationNeedsMe(v(creation("draft")))).toBe(true);
+    const complete = { name: "Ann", serviceGroupId: "plc", societyId: "purge", powerId: "tk", violenceButton: "x", treasonButton: "y" };
+    expect(creationNeedsMe(v({ ...creation("draft", complete), turn: 1 }))).toBe(false); // Bob's pick, Ann has all her picks
+    expect(needsPlayer(v(creation("draft")))).toBe(true);
+  });
+
+  it("offers the draft only on my turn, escapes table names, and shows everyone's ratings", () => {
+    const mine = creationHtml(v(creation("draft")), name);
+    expect(mine).toContain('data-action="fcDraft"');
+    expect(mine).toContain("PURGE &lt;x&gt;");
+    expect(mine).toContain("your pick");
+    const bobs = creationHtml(v(creation("draft"), "bob"), name);
+    expect(bobs).not.toContain('data-action="fcDraft"');
+    expect(bobs).toContain("Alice picks");
+  });
+
+  it("free mode shows the ten rating selects", () => {
+    const html = creationHtml(v(creation("free")), name);
+    expect(html.match(/name="free-?\d"/g)).toHaveLength(10);
+    expect(html).toContain('data-action="fcFreeSkills"');
+  });
+
+  it("cards draft picks publicly", () => {
+    const users = [{ id: "alice", name: "Alice", isGM: false }, { id: "bob", name: "Bob", isGM: false }];
+    const data = chatDataFor({ id: 1, type: "creationUpdated", by: { kind: "gm" }, audience: { kind: "all" }, change: "drafted",
+      pick: { round: 2, picker: "alice", skill: "bluff", receiver: "bob", receiverSkill: "charm" } }, users, "fc");
+    expect(data?.content).toContain("Alice takes Bluff +2");
+    expect(data?.content).toContain("Bob gets Charm −2 (already rated Bluff)");
+    expect(chatDataFor({ id: 2, type: "creationUpdated", by: { kind: "player", playerId: "alice" }, audience: { kind: "gm" }, change: "details", playerId: "alice" }, users, "fc")).toBeUndefined();
   });
 });

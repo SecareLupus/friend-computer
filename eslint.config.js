@@ -7,8 +7,13 @@ export default tseslint.config(
   ...tseslint.configs.strict,
   {
     // Node dev scripts.
-    files: ["scripts/**/*.mjs"],
-    languageOptions: { globals: { process: "readonly", console: "readonly" } },
+    files: ["scripts/**/*.mjs", "e2e/**/*.mjs"],
+    languageOptions: { globals: { process: "readonly", console: "readonly", setTimeout: "readonly", clearTimeout: "readonly", URL: "readonly" } },
+  },
+  {
+    // Code passed to page.evaluate runs in the Foundry or console page.
+    files: ["e2e/**/*.mjs"],
+    languageOptions: { globals: { game: "readonly", document: "readonly", localStorage: "readonly", globalThis: "readonly" } },
   },
   {
     // Tests index into results they just asserted on; `!` is clearer than guards there.

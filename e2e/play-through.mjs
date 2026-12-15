@@ -1,0 +1,327 @@
+// Scripted M1 play-through against a real local Foundry (task 16). Not run in CI: the
+// Foundry server is licensed. See "Play-through test" in README.md for the world it expects.
+//
+//   npm run e2e
+//
+// It starts its own GM server (fresh game in a temp dir, port 47321), logs in a GM and two
+// players with Playwright, and plays: guided creation with the Skill draft, an open
+// negotiated roll, a secret roll with a blind Moxie spend, combat with armour, a death and
+// the next clone, an accusation, and a GM server crash mid-roll. Secrets are checked
+// against every Foundry document on the other player's client throughout.
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const FOUNDRY = process.env.FC_FOUNDRY_URL ?? "http://localhost:30000";
+const GM_NAME = process.env.FC_GM ?? "Gamemaster";
+const [P2_NAME, P3_NAME] = (process.env.FC_PLAYERS ?? "Player2,Player3").split(",");
+const PORT = 47321; // the Foundry system's default console URL
+const HEADED = process.env.FC_HEADED === "1";
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const RUN = `run${Date.now().toString(36)}`; // unique text, so leak checks can't match old runs
+
+let failed = false;
+const log = (...a) => console.log(...a);
+async function step(name, fn) {
+  try {
+    const r = await fn();
+    const detail = typeof r === "string" ? r : Array.isArray(r) ? JSON.stringify(r) : undefined; // skip pages and contexts
+    log(`✅ ${name}${detail !== undefined ? ` — ${detail}` : ""}`);
+    return r;
+  } catch (e) {
+    log(`❌ ${name} — ${String(e).split("\n")[0]}`);
+    throw e;
+  }
+}
+
+// --- GM server ------------------------------------------------------------------------------
+const dataDir = await mkdtemp(join(tmpdir(), "fc-e2e-"));
+let server;
+async function startServer() {
+  server = spawn(process.execPath, [join(ROOT, "packages/gm-server/dist/main.js"), "--dev", "--data-dir", dataDir, "--game", "e2e", "--port", String(PORT)], {
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  server.stderr.on("data", (d) => process.stderr.write(`  [gm-server] ${d}`));
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("GM server did not start")), 20000);
+    server.stdout.on("data", (d) => {
+      if (String(d).includes(String(PORT))) {
+        clearTimeout(timer);
+        resolve();
+      }
+    });
+    server.once("exit", (code) => reject(new Error(`GM server exited (${String(code)}); is port ${String(PORT)} free?`)));
+  });
+}
+const crashServer = () =>
+  new Promise((resolve) => {
+    server.removeAllListeners("exit");
+    server.once("exit", resolve);
+    server.kill("SIGKILL");
+  });
+
+// --- Browsers -------------------------------------------------------------------------------
+const browser = await chromium.launch({ headless: !HEADED });
+async function login(userName) {
+  const ctx = await browser.newContext({ viewport: { width: 1400, height: 950 } });
+  ctx.on("page", (p) => p.on("dialog", (d) => d.accept()));
+  await ctx.addInitScript(() => localStorage.setItem("core.noCanvas", "true")); // no WebGL needed
+  const page = await ctx.newPage();
+  page.on("pageerror", (e) => log(`  [page error: ${userName}] ${e.message}`));
+  await page.goto(`${FOUNDRY}/join`);
+  const value = await page.locator("#join-username option", { hasText: userName }).first().getAttribute("value");
+  if (!value) throw new Error(`no Foundry user named ${userName}`);
+  await page.selectOption("#join-username", value);
+  await page.click("#join-game-form button[name=join]");
+  await page.waitForFunction(() => globalThis.game?.ready === true, null, { timeout: 90000 });
+  return { ctx, page, id: value };
+}
+const docs = (page) => page.evaluate(() => JSON.stringify([...game.messages].map((m) => m.toObject())) + JSON.stringify([...game.actors].map((a) => a.toObject())));
+const chat = (page) =>
+  page.evaluate(() => game.messages.filter((m) => m.visible && m.flags?.["friend-computer"]).map((m) => m.content.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()));
+async function noLeak(page, who, secrets) {
+  const all = await docs(page);
+  for (const s of secrets) if (all.includes(s)) throw new Error(`"${s}" reached ${who}'s Foundry documents`);
+}
+async function selectStartingWith(select, prefix) {
+  const value = await select.evaluate((el, p) => [...el.options].find((o) => o.text.startsWith(p))?.value, prefix);
+  if (value === undefined) throw new Error(`no option starting with ${prefix}`);
+  await select.selectOption(value);
+}
+
+try {
+  await step("GM server starts with a fresh game", startServer);
+  const gm = await step(`${GM_NAME} logs in`, () => login(GM_NAME));
+  const p2 = await step(`${P2_NAME} logs in`, () => login(P2_NAME));
+  const p3 = await step(`${P3_NAME} logs in`, () => login(P3_NAME));
+  const popup = await step("GM opens the console (Ctrl+Shift+F)", async () => {
+    const popupP = gm.ctx.waitForEvent("page");
+    await gm.page.locator("body").click({ position: { x: 5, y: 5 } }).catch(() => {});
+    await gm.page.keyboard.press("Control+Shift+F");
+    const p = await popupP;
+    p.on("pageerror", (e) => log(`  [console error] ${e.message}`));
+    await p.waitForFunction(() => document.querySelector("#vtt-status")?.textContent.startsWith("Connected"), null, { timeout: 15000 });
+    await p.waitForFunction(() => document.querySelector("#server-status")?.textContent.includes("connected"));
+    return p;
+  });
+  const status = (name) => popup.locator("#characters li", { hasText: `${name}-R-` }).locator(".meta").first().innerText();
+
+  // --- Guided creation ------------------------------------------------------------------------
+  await step("GM starts creation with the Skill draft for both players", async () => {
+    await popup.waitForFunction((n) => document.querySelector("#creation")?.textContent.includes(n), P3_NAME, { timeout: 10000 });
+    for (const box of await popup.locator("#creation input[type=checkbox]").all()) await box.check();
+    await popup.locator("#creation select").first().selectOption("draft");
+    await popup.locator("#creation button", { hasText: "Start creation" }).click();
+    await popup.waitForSelector("#creation ol.seats");
+    await p2.page.locator(".fc-roll-panel .fc-creation").waitFor({ timeout: 10000 }); // panel opens itself
+    await p3.page.locator(".fc-roll-panel .fc-creation").waitFor({ timeout: 10000 });
+    return await popup.locator("#creation > div > p").first().innerText();
+  });
+  async function details(p, name, group, society, power) {
+    const form = p.page.locator(".fc-roll-panel .fc-creation-details");
+    const want = { cname: name, violenceButton: "being shushed", treasonButton: `unattended paperwork ${RUN}` };
+    const picks = { serviceGroupId: group, societyId: society, powerId: power };
+    // A live update can replace the form between Playwright's actions; re-check before saving.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      for (const [k, v] of Object.entries(want)) if ((await form.locator(`[name=${k}]`).inputValue()) !== v) await form.locator(`[name=${k}]`).fill(v);
+      for (const [k, v] of Object.entries(picks)) if ((await form.locator(`[name=${k}]`).inputValue()) !== v) await form.locator(`[name=${k}]`).selectOption(v);
+      const ok = await form.evaluate((el, all) => Object.entries(all).every(([k, v]) => el.querySelector(`[name=${k}]`)?.value === v), { ...want, ...picks });
+      if (ok) break;
+    }
+    await form.locator("button[data-action=fcCreationDetails]").click();
+  }
+  await step("players fill in names, groups, secret societies and powers", async () => {
+    await details(p2, "Ann", "armedForces", "purge", "pyrokinesis");
+    await details(p3, "Ben", "plc", "communists", "telepathy");
+    await popup.waitForFunction(() => (document.querySelector("#creation")?.textContent.match(/Still needs: Skills/g) ?? []).length === 2, null, { timeout: 10000 });
+  });
+  await step("secret picks never reach the other player", async () => {
+    await noLeak(p3.page, P3_NAME, ["PURGE", "purge", "Pyrokinesis"]);
+    // Ben's own selects list every society and power; only his own choices may be selected.
+    const selected = await p3.page.locator(".fc-roll-panel select option:checked").evaluateAll((os) => os.map((o) => o.value));
+    if (selected.includes("purge") || selected.includes("pyrokinesis")) throw new Error("Ann's secret picks in Ben's panel");
+    if (!selected.includes("communists")) throw new Error(`Ben's own picks missing: ${selected.join(", ")}`);
+  });
+  await step("ten draft picks, each made by the player whose turn it is", async () => {
+    const statusText = () => popup.locator("#creation > div > p").first().innerText();
+    for (let i = 0; i < 10; i++) {
+      const before = await statusText();
+      const pickerName = before.match(/: (.+) picks\./)?.[1];
+      const who = pickerName === P2_NAME ? p2 : pickerName === P3_NAME ? p3 : undefined;
+      if (!who) throw new Error(`console doesn't say who picks: ${before}`);
+      const button = who.page.locator(".fc-roll-panel button[data-action=fcDraft]");
+      await button.waitFor({ timeout: 10000 });
+      const chatBefore = (await chat(gm.page)).length;
+      await button.click();
+      await gm.page.waitForFunction((n) => game.messages.filter((m) => m.flags?.["friend-computer"]).length > n, chatBefore, { timeout: 10000 });
+      await popup.waitForFunction((b) => document.querySelector("#creation > div > p")?.textContent !== b, before, { timeout: 10000 });
+      const other = who === p2 ? p3 : p2;
+      const next = await statusText();
+      // Once the other player's view has caught up, they are offered a pick only on their turn.
+      if (!next.includes(`${who === p2 ? P3_NAME : P2_NAME} picks`) && !next.includes("complete")) {
+        await other.page.waitForTimeout(500);
+        if (await other.page.locator(".fc-roll-panel button[data-action=fcDraft]").isVisible()) throw new Error("a player was offered a pick out of turn");
+      }
+    }
+    await popup.waitForFunction(() => document.querySelector("#creation")?.textContent.includes("Skill draft complete"));
+    return (await chat(p3.page)).filter((t) => t.includes("Skill draft")).slice(-2);
+  });
+  await step("GM finishes; both Troubleshooters exist with derived Stats and the starting gear", async () => {
+    await popup.locator("#creation button", { hasText: "Finish" }).click();
+    await popup.waitForFunction(() => document.querySelectorAll("#characters li strong").length >= 2, null, { timeout: 10000 });
+    await p3.page.waitForFunction(() => [...game.actors].filter((a) => a.system.characterId).length === 2, null, { timeout: 10000 });
+    return await popup.locator("#characters li .meta").allTextContents();
+  });
+  await step(`${P2_NAME}'s sheet shows her secret side; ${P3_NAME}'s documents don't`, async () => {
+    await p2.page.evaluate(async () => {
+      await game.actors.find((a) => a.name.startsWith("Ann")).sheet.render(true);
+    });
+    await p2.page.waitForSelector(".fc-secret", { timeout: 10000 });
+    const text = await p2.page.locator(".fc-sheet").first().innerText();
+    if (!text.includes("PURGE") || !text.includes("Laser Pistol")) throw new Error(`sheet incomplete: ${text.slice(0, 200)}`);
+    await noLeak(p3.page, P3_NAME, ["PURGE", "Pyrokinesis"]);
+    await noLeak(p2.page, P2_NAME, ["Communists", "Telepathy"]);
+  });
+
+  // --- Open negotiated roll ----------------------------------------------------------------------
+  async function request({ who, action, stat, skill, target, secret = false, hidden = false, difficulty = 2, effect }) {
+    const f = popup.locator("#request form");
+    await selectStartingWith(f.locator("[name=characterId]"), `${who}-R-`);
+    await f.locator("[name=action]").fill(action);
+    await f.locator("[name=stat]").selectOption(stat);
+    await f.locator("[name=skill]").selectOption(skill);
+    if (target) await selectStartingWith(f.locator("[name=targetId]"), `${target}-R-`);
+    else await f.locator("[name=targetId]").selectOption("");
+    if (effect) await f.locator("[name=effect]").selectOption(effect);
+    await f.locator("[name=difficulty]").fill(String(difficulty));
+    await f.locator("[name=secret]").setChecked(secret);
+    await f.locator("[name=difficultyHidden]").setChecked(hidden);
+    await f.locator("button[type=submit]").click();
+    await popup.waitForSelector("#rolls li.phase-requested");
+  }
+  await step("open roll: Ann counters with Chutzpah + Intimidate; GM accepts; she rolls", async () => {
+    await request({ who: "Ann", action: `Convince Ben to hand over his laser ${RUN}`, stat: "brains", skill: "psychology" });
+    const panel = p2.page.locator(".fc-roll-panel");
+    await panel.locator("button[data-action=fcAccept]").waitFor({ timeout: 10000 });
+    await panel.locator("details summary", { hasText: "Argue for a different roll" }).click();
+    await panel.locator("[name=stat]").selectOption("chutzpah");
+    await panel.locator("[name=skill]").selectOption("intimidate");
+    await panel.locator("[name=reason]").fill("I loom");
+    await panel.locator("button[data-action=fcCounter]").click();
+    await popup.waitForSelector("#rolls li.phase-countered");
+    await popup.locator("#rolls li button.primary").click();
+    await popup.waitForSelector("#rolls li.phase-agreed");
+    await panel.locator("button[data-action=fcRoll]").waitFor({ timeout: 10000 });
+    await panel.locator("button[data-action=fcRoll]").click();
+    await popup.waitForSelector("#rolls li.phase-moxie");
+    await panel.locator("button[data-action=fcPass]").click();
+    await popup.waitForFunction(() => document.querySelector("#rolls li")?.textContent.includes("open to anyone"));
+    await popup.locator("#rolls li button.primary").click();
+    await popup.waitForSelector("#rolls-empty:not([hidden])");
+    await p3.page.waitForFunction((r) => game.messages.contents.some((m) => m.content.includes(r) && m.content.includes("net success")), RUN, { timeout: 10000 });
+    return (await chat(p3.page)).at(-1);
+  });
+
+  // --- Secret roll, blind spend, GM server crash mid-roll ----------------------------------------------
+  await step("secret roll for Ben (hidden DIFF): GM says it seemed to fail; Ben spends blind", async () => {
+    await request({ who: "Ben", action: `Sneak past the docbot ${RUN}-secret`, stat: "chutzpah", skill: "stealth", secret: true, hidden: true });
+    const panel = p3.page.locator(".fc-roll-panel");
+    await panel.locator("button[data-action=fcAccept]").waitFor({ timeout: 10000 });
+    await panel.locator("button[data-action=fcAccept]").click();
+    await panel.locator("button[data-action=fcRoll]").waitFor({ timeout: 10000 });
+    await panel.locator("button[data-action=fcRoll]").click();
+    await popup.waitForSelector("#rolls li.phase-awaitingOutcome");
+    await popup.locator("#rolls li button", { hasText: "They think it failed" }).click();
+    await panel.locator("button[data-action=fcMoxie][data-direction=help]").waitFor({ timeout: 10000 });
+    const text = await panel.innerText();
+    if (!text.includes("You don't see the dice") || /DIFF \d/.test(text)) throw new Error("secret dice or DIFF shown to the player");
+    await panel.locator("[name=count]").fill("1");
+    await panel.locator("button[data-action=fcMoxie][data-direction=help]").click();
+    await popup.waitForFunction(() => document.querySelector("#rolls li")?.textContent.includes("spent 1 Moxie (help)"), null, { timeout: 10000 });
+    await noLeak(p2.page, P2_NAME, [`${RUN}-secret`]);
+  });
+  await step("GM server crashes (SIGKILL) and restarts; the console reconnects; the roll survives", async () => {
+    await crashServer();
+    await startServer();
+    await popup.waitForFunction(() => document.querySelector("#server-status")?.textContent === "GM server: connected.", null, { timeout: 30000 });
+    await popup.waitForSelector("#rolls li.phase-moxie", { timeout: 10000 });
+    await popup.locator("#rolls li button.primary").click();
+    await popup.waitForSelector("#rolls-empty:not([hidden])");
+  });
+  await step(`${P2_NAME} reloads Foundry; her secret side comes back from the GM`, async () => {
+    await p2.page.reload();
+    await p2.page.waitForFunction(() => globalThis.game?.ready === true, null, { timeout: 90000 });
+    await p2.page.evaluate(async () => {
+      await game.actors.find((a) => a.name.startsWith("Ann")).sheet.render(true);
+    });
+    await p2.page.waitForSelector(".fc-secret", { timeout: 15000 });
+  });
+  await step("the GM console reloads and loses nothing", async () => {
+    await popup.reload();
+    await popup.waitForFunction(() => document.querySelector("#server-status")?.textContent.includes("connected"), null, { timeout: 15000 });
+    await popup.waitForFunction(() => document.querySelectorAll("#characters li strong").length >= 2, null, { timeout: 10000 });
+    return await popup.locator("#characters li .meta").allTextContents();
+  });
+
+  // --- Combat, armour, death and the next clone --------------------------------------------------
+  await step("combat: Ann shoots Ben; armour comes from his reflec", async () => {
+    await popup.locator("#combat textarea").fill("Docbot | red");
+    await popup.locator("#combat button", { hasText: "Start combat" }).click();
+    await popup.waitForSelector("#combat ol.initiative");
+    await request({ who: "Ann", action: `Shoot Ben ${RUN}`, stat: "violence", skill: "guns", target: "Ben", effect: "attack", difficulty: 1 });
+    const panel = p2.page.locator(".fc-roll-panel");
+    await panel.locator("button[data-action=fcAccept]").waitFor({ timeout: 15000 });
+    await panel.locator("button[data-action=fcAccept]").click();
+    await panel.locator("button[data-action=fcRoll]").waitFor({ timeout: 10000 });
+    await panel.locator("[name=gear]").first().check();
+    await panel.locator("button[data-action=fcRoll]").click();
+    await popup.waitForSelector("#rolls li.phase-moxie");
+    const card = await popup.locator("#rolls").evaluate((e) => e.textContent);
+    if (!card.includes("armour 1 (from gear)")) throw new Error(`armour not worked out: ${card}`);
+    await panel.locator("button[data-action=fcPass]").click();
+    await p3.page.locator(".fc-roll-panel button[data-action=fcPass]").waitFor({ timeout: 10000 });
+    await p3.page.locator(".fc-roll-panel button[data-action=fcPass]").click();
+    await popup.waitForFunction(() => document.querySelector("#rolls li")?.textContent.includes("open to anyone"));
+    await popup.locator("#rolls li button.primary").click();
+    await popup.waitForSelector("#rolls-empty:not([hidden])");
+    return `${card.match(/NODE \d+: \d+ → [^)]+\)/)?.[0] ?? "?"} → Ben: ${await status("Ben")}`;
+  });
+  await step("Ben dies and is decanted as clone #2", async () => {
+    const li = popup.locator("#characters li", { hasText: "Ben-R-" }).first();
+    const details = li.locator("details.controls");
+    if (!(await details.evaluate((d) => d.open))) await details.locator("summary").click();
+    await details.locator("select").first().selectOption("dead");
+    await details.locator("button", { hasText: "Apply" }).click();
+    await popup.locator("button", { hasText: "Decant clone #2" }).click();
+    await p3.page.waitForFunction(() => game.actors.some((a) => /^Ben-R-[A-Z]{3}-2$/.test(a.name)), null, { timeout: 10000 });
+    return await status("Ben");
+  });
+  await step("Ann accuses Ben publicly; the GM upholds it", async () => {
+    const form = p2.page.locator(".fc-roll-panel details.fc-actions", { hasText: "Accuse a traitor" });
+    if (!(await form.evaluate((d) => d.open))) await form.locator("summary").click();
+    await form.locator("[name=charge]").fill(`Hoards Commie propaganda ${RUN}`);
+    await form.locator("[name=evidence]").fill("I saw the pamphlets");
+    await form.locator("button[data-action=fcAccuse]").click();
+    await popup.waitForSelector("#requests li");
+    await popup.locator("#requests li button", { hasText: "Uphold" }).click();
+    await p3.page.waitForFunction(() => game.messages.contents.some((m) => m.content.includes("Treason Star awarded")), null, { timeout: 10000 });
+    await popup.locator("#combat button", { hasText: "End combat" }).click();
+    return await status("Ben");
+  });
+  await step("final check: no secret in any Foundry document on either player's client", async () => {
+    await noLeak(p3.page, P3_NAME, ["PURGE", "Pyrokinesis"]);
+    await noLeak(p2.page, P2_NAME, ["Communists", "Telepathy", `${RUN}-secret`]);
+  });
+  log("PLAY-THROUGH PASSED");
+} catch {
+  failed = true;
+  log("PLAY-THROUGH FAILED");
+} finally {
+  await browser.close();
+  if (server && server.exitCode === null) await crashServer();
+  await rm(dataDir, { recursive: true, force: true });
+}
+process.exit(failed ? 1 : 0);

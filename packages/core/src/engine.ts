@@ -1,6 +1,7 @@
 import { reachesPlayers, resolveAudience } from "./audience.js";
 import { validateCharacterData } from "./character.js";
 import { applyCombatAction } from "./combat.js";
+import { applyCreationAction } from "./creation.js";
 import { applyConsequence, applyRollEffect, type CharacterLog } from "./consequences.js";
 import { rollNodeDice } from "./node.js";
 import { applyRollAction, redactRoll } from "./roll.js";
@@ -136,6 +137,29 @@ export function apply(state: GameState, action: Action): ApplyResult {
       if (action.type === "closeMoxie") ({ state: s, log } = applyRollEffect(s, step.roll));
       const content: ContentEventBody[] = [{ type: "rollUpdated", by: action.by, audience, change: action.type, roll: redactRoll(step.roll) }];
       return emit(s, content, log);
+    }
+    case "startCreation":
+    case "setCreationDetails":
+    case "draftSkill":
+    case "setFreeSkills":
+    case "finishCreation":
+    case "cancelCreation": {
+      const step = applyCreationAction(state, action);
+      if (typeof step === "string") return fail(step);
+      const result = emit(step.state, step.content, []);
+      if (!result.ok) return result;
+      let nextEventId = result.state.nextEventId;
+      const created: GameEvent[] = step.created.map((c) => ({
+        type: "characterChanged",
+        id: nextEventId++,
+        by: GM,
+        audience: { kind: "gm" },
+        characterId: c.id,
+        change: "created",
+        name: c.name,
+        reason: "guided creation",
+      }));
+      return { ok: true, state: { ...result.state, nextEventId }, events: [...result.events, ...created] };
     }
     case "startCombat":
     case "addCombatant":
