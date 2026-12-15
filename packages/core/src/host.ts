@@ -15,6 +15,8 @@ export interface HostOptions {
   readonly seed: string;
   /** Called when an adapter's `deliver` rejects. Other adapters still receive events. */
   readonly onDeliveryFailure?: (failure: DeliveryFailure) => void;
+  /** Called after each committed action, before delivery, with the new state. */
+  readonly onCommitted?: (state: GameState, events: readonly GameEvent[]) => void;
 }
 
 export interface Host {
@@ -34,18 +36,21 @@ export interface Host {
  * - Every adapter receives every published event; each filters by audience.
  */
 export async function startHost(options: HostOptions): Promise<Host> {
-  let state = (await options.store.load()) ?? createGameState(options.seed);
+  const loaded = await options.store.load();
+  let state: GameState = loaded ?? createGameState(options.seed);
+  if (loaded === undefined) await options.store.initialize?.(state);
   let queue: Promise<unknown> = Promise.resolve();
 
   async function run(action: Action): Promise<SubmitResult> {
     const result = apply(state, action);
     if (!result.ok) return result;
     try {
-      await options.store.save(result.state);
+      await options.store.commit(action, result.state);
     } catch (error) {
       return { ok: false, error: `failed to save state: ${String(error)}` };
     }
     state = result.state;
+    options.onCommitted?.(state, result.events);
     await deliver(result.events);
     return { ok: true, events: result.events };
   }

@@ -4,14 +4,20 @@ import type { Action, GameEvent } from "./types.js";
 /**
  * Adapter contract. See docs/adapter-contract.md for the full rules.
  *
- * D9: exactly one Host (the GM app) owns state and runs the engine. Adapters are
+ * D9: exactly one Host (the GM server, D21) owns state and runs the engine. Adapters are
  * input/output devices: they deliver events and submit actions. They run no rules.
  */
 
 /** Persists the single canonical GameState. Implemented by the host platform. */
 export interface StateStore {
   load(): Promise<GameState | undefined>;
-  save(state: GameState): Promise<void>;
+  /** Persist the starting state of a new game, before any action is committed. */
+  initialize?(state: GameState): Promise<void>;
+  /**
+   * Durably record an applied action and the state it produced. Must not resolve until
+   * both are safe: the host delivers nothing that was not committed.
+   */
+  commit(action: Action, state: GameState): Promise<void>;
 }
 
 /** Result of submitting an action, as seen by the adapter that submitted it. */

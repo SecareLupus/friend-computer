@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import { blankCharacter, publicCharacter, type PlayerView, type RollView } from "@friend-computer/core";
+import { allSecrets, ownershipFor, planActorSync, viewFor } from "./mirror.js";
+import { panelHtml, promptsFor } from "./prompts.js";
+import { chatDataFor, rollStepHtml } from "./render.js";
+import { sheetContext } from "./sheet.js";
+
+const ann = { ...blankCharacter("Ann"), id: "c1", owner: "alice" };
+const ben = { ...blankCharacter("Ben"), id: "c2", owner: "bob" };
+const secret = { society: "Romantics", treasonousGear: [], evidence: [], favours: [] };
+
+const roll = (over: Partial<RollView>): RollView => ({
+  id: 1,
+  characterId: "c1",
+  action: "Shoot <the> bot",
+  terms: { stat: "violence", skill: "guns", secret: false },
+  difficulty: 2,
+  phase: "requested",
+  spends: [],
+  moxieOrder: ["c1", "c2"],
+  moxieTurn: 0,
+  ...over,
+});
+
+const view = (rolls: RollView[], mine = "c1"): PlayerView => ({
+  playerId: mine === "c1" ? "alice" : "bob",
+  characters: [publicCharacter({ ...ann, secret }), publicCharacter({ ...ben, secret })],
+  secrets: { [mine]: secret },
+  rolls,
+});
+
+describe("player prompts", () => {
+  it("asks the roller to answer, then for gear; others wait", () => {
+    expect(promptsFor(view([roll({})])).map((p) => p.kind)).toEqual(["answer"]);
+    expect(promptsFor(view([roll({})], "c2")).map((p) => p.kind)).toEqual(["wait"]);
+    expect(promptsFor(view([roll({ phase: "agreed" })])).map((p) => p.kind)).toEqual(["gear"]);
+  });
+
+  it("gives Moxie turns in order (D20), then opens Moxie to everyone", () => {
+    const first = roll({ phase: "moxie", moxieTurn: 0 });
+    expect(promptsFor(view([first]))[0]).toMatchObject({ kind: "moxie", characterId: "c1", inTurn: true });
+    expect(promptsFor(view([first], "c2"))[0]).toMatchObject({ kind: "wait" });
+    const open = roll({ phase: "moxie", moxieTurn: 2 });
+    expect(promptsFor(view([open], "c2"))[0]).toMatchObject({ kind: "moxie", characterId: "c2", inTurn: false });
+  });
+
+  it("escapes everything it renders", () => {
+    const html = panelHtml(view([roll({})]), promptsFor(view([roll({})])));
+    expect(html).toContain("Shoot &lt;the&gt; bot");
+    expect(html).not.toContain("<the>");
+  });
+
+  it("shows no dice on secret rolls", () => {
+    const r = roll({ phase: "moxie", terms: { stat: "violence", skill: "guns", secret: true }, perceived: "failure" });
+    const html = panelHtml(view([r]), promptsFor(view([r])));
+    expect(html).toContain("You don't see the dice");
+    expect(html).toContain("it seemed to fail");
+  });
+});
+
+describe("roll chat cards", () => {
+  it("never makes a ChatMessage for a restricted roll step (Foundry sends whispers to every client)", () => {
+    const secret = roll({ terms: { stat: "violence", skill: "guns", secret: true } });
+    const event = { id: 9, type: "rollUpdated", by: { kind: "gm" }, audience: { kind: "players", playerIds: ["bob"] }, change: "declareGear", roll: secret } as const;
+    expect(chatDataFor(event, [{ id: "bob", name: "Bob", isGM: false }], "fc")).toBeUndefined();
+    const dice = { node: 1, faces: [5, 2], flipped: [false, false], treasonStars: 0, attentionThreshold: 6, computerAttention: false };
+    expect(chatDataFor({ ...event, audience: { kind: "all" }, roll: roll({ dice }) }, [], "fc")).toMatchObject({ whisper: [] });
+  });
+
+  it("cards only the steps players should see in chat", () => {
+    expect(rollStepHtml("acceptRoll", roll({}), "Ann")).toBeUndefined();
+    expect(rollStepHtml("cancelRoll", roll({}), "Ann")).toContain("cancelled");
+    const dice = { node: 2, faces: [5, 1, 6], flipped: [false, false, false], treasonStars: 0, attentionThreshold: 6, computerAttention: true };
+    expect(rollStepHtml("declareGear", roll({ dice }), "Ann")).toContain("The Computer is paying attention");
+    expect(rollStepHtml("declareGear", roll({ terms: { stat: "violence", skill: "guns", secret: true } }), "Ann")).toContain("in secret");
+    // Secret result: nothing in chat; the GM narrates.
+    expect(rollStepHtml("closeMoxie", roll({ terms: { stat: "violence", skill: "guns", secret: true } }), "Ann")).toBeUndefined();
+  });
+});
+
+describe("actor mirror plan", () => {
+  const pub = [publicCharacter({ ...ann, secret })];
+
+  it("creates, updates only on change, and deletes only its own actors", () => {
+    const created = planActorSync([], pub);
+    expect(created.create).toHaveLength(1);
+    expect(created.create[0]).toMatchObject({ name: "Ann-R-AAA-1", characterId: "c1", ownership: { default: 2, alice: 3 } });
+    expect(created.create[0]!.json).not.toContain("Romantics");
+
+    const w = created.create[0]!;
+    const same = planActorSync([{ id: "a1", name: w.name, characterId: "c1", json: w.json, ownership: w.ownership }], pub);
+    expect(same).toEqual({ create: [], update: [], delete: [] });
+
+    const moved = planActorSync([{ id: "a1", name: w.name, characterId: "c1", json: w.json, ownership: { default: 2 } }], pub);
+    expect(moved.update).toHaveLength(1);
+
+    // Foundry adds the creating GM as owner; that is not a change.
+    const withGm = { ...w.ownership, gm1: 3 };
+    expect(planActorSync([{ id: "a1", name: w.name, characterId: "c1", json: w.json, ownership: withGm }], pub, ["gm1"]).update).toEqual([]);
+
+    const handMade = { id: "x", name: "Troubleshooter2", characterId: "", json: "", ownership: {} };
+    const gone = planActorSync([handMade, { id: "a9", name: "Old", characterId: "c9", json: "{}", ownership: {} }], pub);
+    expect(gone.delete).toEqual(["a9"]);
+  });
+
+  it("gives unowned characters no owner", () => {
+    expect(ownershipFor(publicCharacter({ ...blankCharacter("Npc"), id: "c3", secret }))).toEqual({ default: 2 });
+  });
+
+  it("sends players their own view, or public data only", () => {
+    const m = { characters: pub, views: [view([], "c1")] };
+    expect(viewFor(m, "alice")?.secrets).toEqual({ c1: secret });
+    expect(viewFor(m, "carol")).toEqual({ playerId: "carol", characters: pub, secrets: {}, rolls: [] });
+    expect(viewFor(undefined, "alice")).toBeUndefined();
+    expect(allSecrets(m)).toEqual({ c1: secret });
+  });
+});
+
+describe("sheet context", () => {
+  it("reads the mirrored JSON and tolerates junk", () => {
+    const ctx = sheetContext(JSON.stringify(publicCharacter({ ...ann, secret })), undefined);
+    expect(ctx).toMatchObject({ fullName: "Ann-R-AAA-1", flag: "Loyal", woundPenalty: 0 });
+    expect(sheetContext("not json", undefined)).toBeUndefined();
+    expect(sheetContext("", undefined)).toBeUndefined();
+  });
+});

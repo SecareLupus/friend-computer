@@ -7,3 +7,20 @@
 .fc-card .fc-dice { font-family: monospace; }
 .fc-card .fc-attention { color: #c22; font-weight: bold; }
 .fc-ooc { background: #553; color: #ffd; padding: 0.15rem 0.35rem; border-radius: 3px; font-size: 0.85em; margin-bottom: 0.3rem; }
+.fc-sheet header h1 { margin: 0; }
+.fc-sheet header p { margin: 0.1rem 0; }
+.fc-row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.fc-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; }
+.fc-skill { display: flex; justify-content: space-between; }
+.fc-box { border: 1px solid var(--color-border, #999); border-radius: 3px; padding: 0 0.4rem; opacity: 0.5; }
+.fc-box.checked { opacity: 1; background: #a22; color: #fff; }
+.fc-sheet fieldset.fc-secret { border-color: #a22; }
+.fc-roll-panel .fc-prompt { display: grid; gap: 0.3rem; border: 1px solid var(--color-border, #999); border-radius: 4px; padding: 0.5rem; margin-bottom: 0.5rem; }
+.fc-roll-panel .fc-waiting { opacity: 0.7; }
+.fc-roll-panel label { display: grid; gap: 0.15rem; }
+.fc-roll-panel label.fc-inline { display: flex; gap: 0.4rem; align-items: center; }
+.fc-roll-panel input[name="count"] { width: 3.5rem; }
+.fc-die { display: inline-block; min-width: 1.4em; text-align: center; margin-right: 0.2em; border: 1px solid #888; border-radius: 3px; }
+.fc-die.hit { border-color: #2a2; color: #2a2; font-weight: bold; }
+.fc-die.flipped { text-decoration: underline wavy; }
+.fc-die.computer { background: #511; color: #fff; }

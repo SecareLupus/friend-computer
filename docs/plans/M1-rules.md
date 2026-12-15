@@ -74,9 +74,19 @@ requested → (countered ↔ GM decides) → agreed → declared → rolled → 
 Every step is an action in the log, so the whole exchange replays.
 
 ### GM override everywhere
-One `gmAdjust` action sets any character field, with an optional reason, and is logged
-like everything else. Computed values (Stat from Skills, wound penalty) are recomputed
-from inputs; an override pins the value until the GM clears it.
+`updateCharacter` replaces a whole Troubleshooter record, with an optional reason, and
+is logged like everything else; the GM can set any value. *(Changed from the draft:
+Stats come from Skills only at creation and are raised directly by UP after that, so
+no stored value is derived and nothing needs pinning. Derived values such as the wound
+penalty are computed when used.)*
+
+### Foundry whispers are not private
+Found in Phase B testing: Foundry V14 sends whispered ChatMessages to **every** client
+and only hides them in the UI; any player can read them from the browser console. So a
+restricted event must never become a ChatMessage. Roll steps already follow this: only
+open-roll steps go to chat; secret steps reach the roller through their private view.
+*M0's whispered deliveries (GM-only quick rolls, private notes) still leak this way;
+fixing them is an open question below.*
 
 ### Content data
 New package `packages/content`: paraphrased mechanics data (D18) — Skills, service
@@ -91,10 +101,10 @@ by a human before any public listing (D18).
 1. **Character model (core).** The Troubleshooter: identity and clone number, clearance,
    4 Stats and 16 Skills, Moxie (cap 8), wound track, Treason Stars, clones remaining,
    XP, buttons, MBD, inventory, and the secret side. Pure functions for derived values.
-   `gmAdjust` with pins. Tests for each derived rule.
+   GM create/update/delete. Tests for each derived rule. **Done.**
 2. **State versioning.** A `version` field on `GameState` plus migrations, so saves
-   from earlier builds still load.
-3. **GM server and persistence.** `packages/gm-server` (D21): serves the console,
+   from earlier builds still load. **Done** (`migrateState`, v1 → v2).
+3. **GM server and persistence.** **Done.** `packages/gm-server` (D21): serves the console,
    runs the engine, stores the action log and snapshots on disk; the console and the
    popup bridge talk to it by WebSocket. Host/Origin/token checks with tests. Replaces
    the localStorage store. A test that replaying the log reproduces the saved state, and
@@ -102,7 +112,7 @@ by a human before any public listing (D18).
 4. **Projection and mirror.** `project(state, viewer)` in core. Foundry: GM client
    writes the public projection into actor documents; private projection to owners
    by query. Mirror rebuilt on connect (D9). Test that no secret field reaches a
-   document.
+   document. **Done** (`projectPublic`, `projectForPlayer`, `projectMirror`).
 5. **Content package.** Schema, validation, and the data for Skills, service groups,
    secret societies and mutant powers. Items follow in task 10.
 
@@ -110,15 +120,20 @@ by a human before any public listing (D18).
 
 6. **Roll session (core).** The state machine above, with the house rules in D17/D20
    and the Computer die, attention range and situational penalties from the inventory.
-   Tests for every transition, both secret and open, and for the Moxie order.
+   Tests for every transition, both secret and open, and for the Moxie order. **Done.**
+   As built, "declared" and "rolled" are one step: declaring gear rolls the dice.
+   Secret rolls add `awaitingOutcome`, where the GM tells the player what they believe
+   happened before the blind Moxie window opens.
 7. **Roll UI.**
    - *GM app:* request form (action, Stat + Skill, DIFF, secret, target), the
      counter-proposal with an "accept" nudge (D17), the Moxie window with a
      close button, and the result with shortfall and attention prompts.
    - *Foundry:* the player gets a prompt to accept or counter; picks gear; sees the
      roll (or "the GM rolled for you"); gets a Moxie prompt in turn.
+   **Done.** The player side is a "your rolls" panel that opens itself when a roll needs
+   that player. Chat gets only open-roll dice, results and cancellations.
 8. **Character sheet (Foundry).** Public side from the mirror; private panel from the
-   query; nothing editable (edits are requests to the GM app).
+   query; nothing editable (edits are requests to the GM app). **Done.**
 
 ### Phase C — consequences
 
@@ -156,16 +171,26 @@ Unit tests come with every task; the core rules aim for full branch coverage.
 
 - [ ] Every M1 inventory row is implemented, or marked ✋ with GM prompts, or
       explicitly deferred with a reason.
-- [ ] A full negotiated roll, open and secret, works end to end in Foundry.
+- [x] A full negotiated roll, open and secret, works end to end in Foundry.
 - [ ] A combat with at least two Troubleshooters and armour resolves correctly.
 - [ ] A Troubleshooter can die and come back as the next clone.
-- [ ] No secret field appears in any Foundry document (test plus manual check).
+- [x] No secret field appears in any Foundry document (test plus manual check).
 - [ ] Restarting the GM server, reloading the console, or reloading any Foundry client
-      loses nothing.
-- [ ] The GM server rejects requests with a wrong Host, Origin or token.
+      loses nothing. *(Server crash (`kill -9`) mid-roll and a player reload verified in
+      Phase B; the full check belongs to the task 16 play-through.)*
+- [x] The GM server rejects requests with a wrong Host, Origin or token.
 - [ ] `npm test` and the local `npm run e2e` play-through pass.
 
 ## Open questions
 
-None. Resolved: local server now (D21), the GM closes the Moxie window, guided
-creation stays in M1, testing is unit tests plus a local automated play-through.
+1. **Private deliveries in Foundry.** Whispered ChatMessages reach every client (see
+   "Foundry whispers are not private"). M0's GM-only quick rolls and player notes still
+   use whispers. Foundry's private channel is `User#query`: the V14 server forwards it
+   only to the recipient's own sockets (checked in `dist/components/activity.mjs`); the
+   roll panel and the secret side already use it. Fix: deliver restricted events that
+   way and show them in a private feed in the player's panel instead of the chat log.
+   Hiding secrets from players who inspect their own client's memory is out of scope
+   until after release.
+
+Resolved: local server now (D21), the GM closes the Moxie window, guided creation stays
+in M1, testing is unit tests plus a local automated play-through.

@@ -1,0 +1,57 @@
+import type { Character, CharacterId, SecretSide } from "./character.js";
+import { redactRoll, type RollView } from "./roll.js";
+import type { GameState } from "./state.js";
+import type { PlayerId } from "./types.js";
+
+/**
+ * Per-audience projections of game state (D5, D9). Adapters never get raw GameState:
+ * it holds drafts, the RNG and every secret. A VTT stores only `PublicCharacter`s in
+ * its shared documents; each `PlayerView` goes to that player's client alone.
+ */
+
+/** A character without the naughty side. Safe for any player to see. */
+export type PublicCharacter = Omit<Character, "secret">;
+
+export interface PlayerView {
+  readonly playerId: PlayerId;
+  readonly characters: readonly PublicCharacter[];
+  /** Secret sides of the characters this player owns, and only those. */
+  readonly secrets: Readonly<Record<CharacterId, SecretSide>>;
+  /** Open rolls, plus this player's own secret rolls; all redacted. */
+  readonly rolls: readonly RollView[];
+}
+
+/** What a VTT's GM client needs to keep its mirror current. */
+export interface Mirror {
+  readonly characters: readonly PublicCharacter[];
+  /** One view per player who may be connected. */
+  readonly views: readonly PlayerView[];
+}
+
+export function publicCharacter(c: Character): PublicCharacter {
+  const { secret, ...rest } = c;
+  void secret; // dropped on purpose: never leaves the host in a shared projection
+  return rest;
+}
+
+export function projectPublic(state: GameState): PublicCharacter[] {
+  return Object.values(state.characters).map(publicCharacter);
+}
+
+export function projectForPlayer(state: GameState, playerId: PlayerId): PlayerView {
+  const owned = Object.values(state.characters).filter((c) => c.owner === playerId);
+  const ownedIds = new Set(owned.map((c) => c.id));
+  return {
+    playerId,
+    characters: projectPublic(state),
+    secrets: Object.fromEntries(owned.map((c) => [c.id, c.secret])),
+    rolls: state.rolls.filter((r) => !r.terms.secret || ownedIds.has(r.characterId)).map(redactRoll),
+  };
+}
+
+/** Views for the given players plus every character owner. */
+export function projectMirror(state: GameState, playerIds: readonly PlayerId[]): Mirror {
+  const owners = Object.values(state.characters).flatMap((c) => (c.owner !== undefined ? [c.owner] : []));
+  const ids = [...new Set([...playerIds, ...owners])];
+  return { characters: projectPublic(state), views: ids.map((id) => projectForPlayer(state, id)) };
+}

@@ -1,10 +1,21 @@
-import type { BridgeUser, GameEvent } from "@friend-computer/core";
+import { fullName, type BridgeUser, type GameEvent } from "@friend-computer/core";
 import { GmBridge } from "./bridge.js";
 import { DEFAULT_GM_APP_URL, SUBMIT_QUERY, SYSTEM_ID } from "./constants.js";
 import { createTroubleshooterModel } from "./data-model.js";
+import { createRollPanel, refreshPanel } from "./panel.js";
 import { chatDataFor } from "./render.js";
 import { createTroubleshooterSheet } from "./sheet.js";
 import { handleSubmitQuery, submitAction, type UnstampedAction } from "./submit.js";
+import {
+  currentView,
+  handleRequestView,
+  handleView,
+  onViewChange,
+  receiveMirror,
+  REQUEST_VIEW_QUERY,
+  requestView,
+  VIEW_QUERY,
+} from "./views.js";
 
 /**
  * Friend Computer for Foundry VTT: an input/output device for the GM app (D9).
@@ -17,15 +28,21 @@ function users(): BridgeUser[] {
   return [...game.users].map((u) => ({ id: u.id, name: u.name, isGM: u.isGM, active: u.active }));
 }
 
+function characterName(id: string): string {
+  const c = currentView()?.characters.find((x) => x.id === id);
+  return c ? fullName(c) : "A Troubleshooter";
+}
+
 async function deliver(events: readonly GameEvent[]): Promise<void> {
   const known = users();
   for (const event of events) {
-    const data = chatDataFor(event, known, SYSTEM_ID);
+    const data = chatDataFor(event, known, SYSTEM_ID, characterName);
     if (data) await ChatMessage.create(data);
   }
 }
 
 let bridge: GmBridge;
+let panel: ApplicationV2Instance | undefined;
 
 function openConsole(): void {
   if (!game.user.isGM) return;
@@ -37,9 +54,15 @@ async function submit(action: UnstampedAction): Promise<void> {
   if (!result.ok) ui.notifications.warn(result.error);
 }
 
+function openPanel(): void {
+  panel ??= createRollPanel(submit);
+  void panel.render(true);
+}
+
 Hooks.once("init", () => {
   bridge = new GmBridge({
     onDeliver: deliver,
+    onMirror: receiveMirror,
     users,
     offlineMessage: () => t("Offline"),
     onStatus: (connected) => {
@@ -69,12 +92,27 @@ Hooks.once("init", () => {
 
   CONFIG.Actor.dataModels.troubleshooter = createTroubleshooterModel();
   CONFIG.queries[SUBMIT_QUERY] = handleSubmitQuery(bridge, () => t("Offline"));
+  CONFIG.queries[VIEW_QUERY] = handleView;
+  CONFIG.queries[REQUEST_VIEW_QUERY] = handleRequestView;
 
-  foundry.documents.collections.Actors.registerSheet(SYSTEM_ID, createTroubleshooterSheet({ submit, openConsole }), {
+  foundry.documents.collections.Actors.registerSheet(SYSTEM_ID, createTroubleshooterSheet({ submit, openConsole, openPanel }), {
     types: ["troubleshooter"],
     makeDefault: true,
     label: "Troubleshooter",
   });
+
+  // Re-render open sheets and the roll panel whenever this client's view changes.
+  onViewChange(() => {
+    for (const actor of game.actors) if (actor.sheet.rendered) void actor.sheet.render();
+    if (!game.user.isGM) {
+      panel ??= createRollPanel(submit);
+      refreshPanel(panel);
+    }
+  });
+});
+
+Hooks.once("ready", () => {
+  void requestView();
 });
 
 // Keep the GM app's user list current.

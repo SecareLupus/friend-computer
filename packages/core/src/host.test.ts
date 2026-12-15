@@ -13,7 +13,7 @@ function memoryStore(initial?: GameState): StateStore & { saved: GameState[]; fa
     saved: [] as GameState[],
     failNext: false,
     load: () => Promise.resolve(initial),
-    save: (s: GameState) => {
+    commit: (_a: Action, s: GameState) => {
       if (store.failNext) {
         store.failNext = false;
         return Promise.reject(new Error("disk full"));
@@ -60,10 +60,10 @@ describe("reference host", () => {
   it("saves before delivering", async () => {
     const store = memoryStore();
     const order: string[] = [];
-    const save = store.save;
-    store.save = (s) => {
+    const commit = store.commit;
+    store.commit = (a, s) => {
       order.push("save");
-      return save(s);
+      return commit(a, s);
     };
     const a = fakeAdapter("a");
     const deliver = a.adapter.deliver;

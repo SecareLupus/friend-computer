@@ -1,13 +1,22 @@
+import type { Character, CharacterId } from "./character.js";
+import type { RollSession } from "./roll.js";
 import { seedRng, type RngState } from "./rng.js";
 import type { ContentEventType, Draft, DraftId, EventId } from "./types.js";
 
+export const SCHEMA_VERSION = 2;
+
 /** All engine state. Plain data: JSON-serialisable, never mutated in place. */
 export interface GameState {
-  readonly schemaVersion: 1;
+  readonly schemaVersion: typeof SCHEMA_VERSION;
   readonly rng: RngState;
   /** Id of the next published event. Monotonic, in publication order. */
   readonly nextEventId: EventId;
   readonly gate: GateState;
+  readonly characters: Readonly<Record<CharacterId, Character>>;
+  readonly nextCharacterId: number;
+  /** Roll sessions in progress (D17). Finished ones leave state; the log keeps them. */
+  readonly rolls: readonly RollSession[];
+  readonly nextRollId: number;
 }
 
 /** Approval gate (D7). */
@@ -21,9 +30,29 @@ export interface GateState {
 
 export function createGameState(seed: string): GameState {
   return {
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     rng: seedRng(seed),
     nextEventId: 1,
     gate: { drafts: [], nextDraftId: 1, autoPublish: [] },
+    characters: {},
+    nextCharacterId: 1,
+    rolls: [],
+    nextRollId: 1,
   };
+}
+
+/**
+ * Bring saved state from any earlier schema version up to the current one.
+ * Returns an error string for data this build cannot read.
+ */
+export function migrateState(raw: unknown): GameState | string {
+  if (typeof raw !== "object" || raw === null) return "saved state is not an object";
+  let s = raw as Record<string, unknown>;
+  const version = s.schemaVersion;
+  if (typeof version !== "number" || !Number.isInteger(version)) return "saved state has no schemaVersion";
+  if (version > SCHEMA_VERSION) return `saved state is from a newer version (schema ${String(version)})`;
+  if (version < 1) return `unknown schema version ${String(version)}`;
+  // v1 (M0) → v2 (M1): characters and roll sessions.
+  if (version === 1) s = { ...s, schemaVersion: 2, characters: {}, nextCharacterId: 1, rolls: [], nextRollId: 1 };
+  return s as unknown as GameState;
 }

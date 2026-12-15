@@ -1,24 +1,57 @@
 <section class="fc-sheet">
+  {{#if sheet}}
   <header>
-    <h1>{{actor.name}}</h1>
-    <p>Clearance {{system.clearance}} · Treason Stars {{system.treasonStars}} · Moxie {{system.moxie}}</p>
+    <h1>{{sheet.fullName}}</h1>
+    <p>
+      Clearance {{sheet.c.clearance}} · Clone #{{sheet.c.cloneNumber}} ({{sheet.c.clonesRemaining}} left)
+      {{#if sheet.c.mbd}} · MBD {{sheet.c.mbd}}{{/if}}
+    </p>
+    <p>
+      Moxie <strong>{{sheet.c.moxie}}</strong>/8 · {{sheet.c.treasonStars}}★ {{sheet.flag}} · XP {{sheet.c.xp}}
+    </p>
   </header>
-  {{#if isGM}}
-  <button type="button" data-action="openConsole">{{localize "FRIEND_COMPUTER.OpenConsole"}}</button>
-  {{/if}}
+  <div class="fc-row">
+    {{#if isGM}}<button type="button" data-action="openConsole">{{localize "FRIEND_COMPUTER.OpenConsole"}}</button>{{/if}}
+    {{#if isOwner}}{{#unless isGM}}<button type="button" data-action="openPanel">Your rolls</button>{{/unless}}{{/if}}
+  </div>
+  <div class="fc-stats">
+    {{#each sheet.stats}}
+    <fieldset>
+      <legend>{{label}} {{value}}</legend>
+      {{#each skills}}<div class="fc-skill"><span>{{label}}</span><span>{{value}}</span></div>{{/each}}
+    </fieldset>
+    {{/each}}
+  </div>
   <fieldset>
-    <legend>Roll</legend>
-    <label>NODE <input type="number" name="fc-node" value="2" min="-30" max="30" /></label>
-    <label>Label <input type="text" name="fc-label" placeholder="Violence + Guns" /></label>
-    <label>Who sees it
-      <select name="fc-audience">
-        <option value="all">Everyone</option>
-        <option value="actor-only">Only me (and the GM)</option>
-        <option value="gm">GM only</option>
-      </select>
-    </label>
-    <button type="button" data-action="roll">Roll</button>
+    <legend>Wounds {{#if sheet.woundPenalty}}(−{{sheet.woundPenalty}} NODE){{/if}}</legend>
+    <div class="fc-row">{{#each sheet.wounds}}<span class="fc-box {{#if checked}}checked{{/if}}">{{name}}</span>{{/each}}</div>
   </fieldset>
+  <fieldset>
+    <legend>Assigned gear</legend>
+    {{#each sheet.c.gear}}<div>{{name}} — Level {{level}} ({{kind}})</div>{{else}}<div><em>None</em></div>{{/each}}
+  </fieldset>
+  <fieldset>
+    <legend>Buttons</legend>
+    {{#each sheet.c.buttons.violence}}<div>Violence: {{this}}</div>{{/each}}
+    {{#each sheet.c.buttons.treason}}<div>Treason: {{this}}</div>{{/each}}
+  </fieldset>
+  {{#if sheet.c.missionObjective}}<p><strong>Mission:</strong> {{sheet.c.missionObjective}}</p>{{/if}}
+  {{#if sheet.secret}}
+  <fieldset class="fc-secret">
+    <legend>The naughty side (only you and the GM)</legend>
+    {{#if sheet.secret.society}}<div>Secret society: {{sheet.secret.society}}</div>{{/if}}
+    {{#if sheet.secret.secretObjective}}<div>Secret objective: {{sheet.secret.secretObjective}}</div>{{/if}}
+    {{#if sheet.secret.mutantPower}}<div>Mutant power: {{sheet.secret.mutantPower}}</div>{{/if}}
+    {{#each sheet.secret.treasonousGear}}<div>Treasonous: {{name}} — Level {{level}}</div>{{/each}}
+    {{#each sheet.secret.evidence}}<div>Evidence: {{this}}</div>{{/each}}
+    {{#each sheet.secret.favours}}<div>Favour: {{this}}</div>{{/each}}
+  </fieldset>
+  {{/if}}
+  {{else}}
+  <header><h1>{{actor.name}}</h1></header>
+  <p><em>Not linked to Friend Computer. Create Troubleshooters in the GM console.</em></p>
+  {{#if isGM}}<button type="button" data-action="openConsole">{{localize "FRIEND_COMPUTER.OpenConsole"}}</button>{{/if}}
+  {{/if}}
   <fieldset>
     <legend>Private note</legend>
     {{#each recipients}}

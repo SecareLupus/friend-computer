@@ -1,127 +1,45 @@
 import {
-  startHost,
+  fullName,
+  projectMirror,
   type Action,
-  type Adapter,
   type BridgeUser,
   type GameEvent,
-  type Host,
+  type GameState,
   type Issuer,
   type RequestedAudience,
 } from "@friend-computer/core";
 import { isVttOriginAllowed, vttBridge } from "./bridge.js";
+import { characterForm, readCharacterForm } from "./character-form.js";
 import { describeAudience, describeEvent, describeIssuer, describeRoll, nameOf, setUserNames } from "./describe.js";
-import { webStorageStore } from "./store.js";
+import { $, h } from "./dom.js";
+import { requestForm, rollCards } from "./rolls-view.js";
+import { ServerLink } from "./server-link.js";
 
-const STORAGE_KEY = "friend-computer:state";
+/**
+ * The GM console: a client of the GM server (D21). It renders the server's state, sends
+ * the GM's actions, and, when Foundry opened it, relays between Foundry and the server.
+ */
+
 const GM: Issuer = { kind: "gm" };
 
-function $<T extends Element>(selector: string): T {
-  const el = document.querySelector<T>(selector);
-  if (!el) throw new Error(`missing element ${selector}`);
-  return el;
-}
+let state: GameState | undefined;
+let users: readonly BridgeUser[] = [];
 
-/** The GM console's own output device: it sees every event (GM view). */
-function consolePanel(): Adapter {
-  return {
-    id: "gm-console",
-    deliver(events) {
-      for (const e of events) appendLog(e);
-      return Promise.resolve();
-    },
-    connect() {
-      return () => undefined;
-    },
-  };
-}
+const characterName = (id: string) => {
+  const c = state?.characters[id];
+  return c ? fullName(c) : id;
+};
+const playerIds = () => users.filter((u) => !u.isGM).map((u) => u.id);
 
-function appendLog(e: GameEvent): void {
-  const li = document.createElement("li");
-  const text = document.createElement("div");
-  text.textContent = describeEvent(e);
-  if (e.type === "nodeRolled" && e.result.computerAttention) {
-    const flag = document.createElement("span");
-    flag.className = "attention";
-    flag.textContent = " ⚠ Computer attention";
-    text.append(flag);
-  }
-  const meta = document.createElement("div");
-  meta.className = "meta";
-  meta.textContent = `#${String(e.id)} · by ${describeIssuer(e.by)} · to ${describeAudience(e.audience)}`;
-  li.append(text, meta);
-  $("#log").prepend(li);
-}
-
-function renderDrafts(host: Host): void {
-  const list = $<HTMLUListElement>("#drafts");
-  list.replaceChildren();
-  const drafts = host.state.gate.drafts;
-  $<HTMLParagraphElement>("#drafts-empty").hidden = drafts.length > 0;
-  for (const draft of drafts) {
-    const li = document.createElement("li");
-    const text = document.createElement("div");
-    const ev = draft.event;
-    text.textContent =
-      ev.type === "nodeRolled" ? `${ev.label ? `${ev.label} — ` : ""}${describeRoll(ev.result)}` : `Note to ${ev.to.map(nameOf).join(", ")}: ${ev.text}`;
-    const meta = document.createElement("div");
-    meta.className = "meta";
-    meta.textContent = `Draft #${String(draft.id)} · will go to ${describeAudience(ev.audience)}`;
-    const actions = document.createElement("div");
-    actions.className = "actions";
-    const approve = button("Approve & send", () => submit(host, { type: "approveDraft", by: GM, draftId: draft.id }));
-    const discard = button("Discard", () => submit(host, { type: "discardDraft", by: GM, draftId: draft.id }));
-    discard.className = "danger";
-    actions.append(approve, discard);
-    li.append(text, meta, actions);
-    list.append(li);
-  }
-  $<HTMLInputElement>("#auto-node").checked = host.state.gate.autoPublish.includes("nodeRolled");
-}
-
-function button(label: string, onClick: () => void): HTMLButtonElement {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.textContent = label;
-  b.addEventListener("click", onClick);
-  return b;
-}
-
-async function submit(host: Host, action: Action): Promise<void> {
+function showError(message: string | undefined): void {
   const error = $<HTMLParagraphElement>("#error");
-  const result = await host.submit(action);
-  error.hidden = result.ok;
-  if (!result.ok) error.textContent = result.error;
-  renderDrafts(host);
+  error.hidden = message === undefined;
+  error.textContent = message ?? "";
 }
 
-function readRollForm(form: HTMLFormElement): Action {
-  const data = new FormData(form);
-  const str = (name: string) => {
-    const v = data.get(name);
-    return typeof v === "string" ? v.trim() : "";
-  };
-  const by: Issuer = str("by") === "player" ? { kind: "player", playerId: str("playerId") || "player" } : GM;
-  const kind = str("audience");
-  const audience: RequestedAudience =
-    kind === "players"
-      ? { kind: "players", playerIds: str("playerIds").split(",").map((s) => s.trim()).filter(Boolean) }
-      : kind === "gm" || kind === "actor-only"
-        ? { kind }
-        : { kind: "all" };
-  const label = str("label");
-  return {
-    type: "rollNode",
-    by,
-    node: Number(str("node")),
-    treasonStars: Number(str("treasonStars") || "0"),
-    audience,
-    ...(label !== "" && { label }),
-    ...(data.get("preApproved") !== null && { preApproved: true as const }),
-  };
-}
+// --- VTT link (when opened from Foundry) ----------------------------------------------------
 
-/** Connect to the VTT that opened this window, if any and if the GM allows it. */
-function vttAdapter(): Adapter | undefined {
+const vtt = (() => {
   const origin = new URLSearchParams(location.search).get("foundryOrigin");
   const status = $<HTMLParagraphElement>("#vtt-status");
   if (!origin || !window.opener) return undefined;
@@ -129,57 +47,194 @@ function vttAdapter(): Adapter | undefined {
     status.textContent = `Refused connection from ${origin}.`;
     return undefined;
   }
-  return vttBridge({
+  const bridge = vttBridge({
     peer: window.opener as Window,
     origin,
     onStatus: (s) => {
-      status.textContent =
-        s === "connected" ? `Connected to ${origin}.` : s === "waiting" ? `Connecting to ${origin}…` : "VTT window closed.";
+      status.textContent = s === "connected" ? `Connected to ${origin}.` : s === "waiting" ? `Connecting to ${origin}…` : "VTT window closed.";
+      if (s === "connected" && state) bridge.sendMirror(projectMirror(state, playerIds()));
     },
-    onUsers: renderUsers,
+    onUsers: (list) => {
+      users = list;
+      setUserNames(list);
+      renderUsers();
+      render();
+      if (state) bridge.sendMirror(projectMirror(state, playerIds()));
+    },
   });
+  return bridge;
+})();
+
+// --- Server link -----------------------------------------------------------------------------
+
+const token = document.querySelector<HTMLMetaElement>('meta[name="fc-token"]')?.content ?? "";
+const link = new ServerLink({
+  url: `ws://${location.host}/ws?token=${encodeURIComponent(token)}`,
+  onStatus: (s) => {
+    $("#server-status").textContent =
+      s === "connected" ? "GM server: connected." : s === "connecting" ? "GM server: connecting…" : "GM server: not reachable. Retrying…";
+  },
+  onUpdate: (next, events, gameDir) => {
+    state = next;
+    $("#game-dir").textContent = gameDir;
+    for (const e of events) appendLog(e);
+    render();
+    vtt?.sendMirror(projectMirror(next, playerIds()));
+    if (events.length > 0) vtt?.deliver(events).catch((error: unknown) => console.error("VTT delivery failed", error));
+  },
+});
+// Actions from Foundry arrive already stamped by the GM's Foundry client (adapter rule 1).
+vtt?.connect((action) => link.submit(action));
+
+async function submit(action: Action): Promise<boolean> {
+  const result = await link.submit(action);
+  showError(result.ok ? undefined : result.error);
+  return result.ok;
 }
 
-function renderUsers(users: readonly BridgeUser[]): void {
-  setUserNames(users);
-  const list = $<HTMLUListElement>("#vtt-users");
-  list.replaceChildren(
-    ...users.map((u) => {
-      const li = document.createElement("li");
-      li.textContent = `${u.name}${u.isGM ? " (GM)" : ""}${u.active ? "" : " — offline"}`;
-      const meta = document.createElement("div");
-      meta.className = "meta";
-      meta.textContent = `id ${u.id}`;
-      li.append(meta);
-      return li;
+// --- Rendering -------------------------------------------------------------------------------
+
+function appendLog(e: GameEvent): void {
+  const text = h("div", {}, describeEvent(e, characterName));
+  if (e.type === "nodeRolled" && e.result.computerAttention) text.append(h("span", { class: "attention" }, " ⚠ Computer attention"));
+  const meta = h("div", { class: "meta" }, `#${String(e.id)} · by ${describeIssuer(e.by)} · to ${describeAudience(e.audience)}`);
+  $("#log").prepend(h("li", {}, text, meta));
+}
+
+function render(): void {
+  if (!state) return;
+  renderCharacters(state);
+  renderRolls(state);
+  renderDrafts(state);
+}
+
+function renderCharacters(s: GameState): void {
+  $("#characters").replaceChildren(
+    ...Object.values(s.characters).map((c) =>
+      h(
+        "li",
+        {},
+        h("strong", {}, fullName(c)),
+        h(
+          "div",
+          { class: "meta" },
+          `${c.owner ? nameOf(c.owner) : "GM-controlled"} · Moxie ${String(c.moxie)} · ${String(c.treasonStars)}★ · clones left ${String(c.clonesRemaining)}`,
+        ),
+        h("div", { class: "actions" }, h("button", { type: "button", onclick: () => openEditor(c.id) }, "Edit")),
+      ),
+    ),
+  );
+  $<HTMLParagraphElement>("#characters-empty").hidden = Object.keys(s.characters).length > 0;
+}
+
+function openEditor(id: string | undefined): void {
+  if (!state) return;
+  const existing = id === undefined ? undefined : state.characters[id];
+  const form = characterForm(existing, users);
+  const del = existing
+    ? h(
+        "button",
+        {
+          type: "button",
+          class: "danger",
+          onclick: () => {
+            if (!confirm(`Delete ${fullName(existing)}? This cannot be undone.`)) return;
+            void submit({ type: "deleteCharacter", by: GM, characterId: existing.id }).then((ok) => ok && dialog.close());
+          },
+        },
+        "Delete",
+      )
+    : null;
+  const dialog = $<HTMLDialogElement>("#editor");
+  form.append(
+    h(
+      "div",
+      { class: "actions" },
+      h("button", { type: "submit", class: "primary" }, existing ? "Save" : "Create"),
+      h("button", { type: "button", onclick: () => dialog.close() }, "Close"),
+      del,
+    ),
+  );
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const read = readCharacterForm(form);
+    if (typeof read === "string") return showError(read);
+    const action: Action = existing
+      ? { type: "updateCharacter", by: GM, characterId: existing.id, data: read.data, ...(read.reason !== undefined && { reason: read.reason }) }
+      : { type: "createCharacter", by: GM, data: read.data };
+    void submit(action).then((ok) => ok && dialog.close());
+  });
+  dialog.replaceChildren(h("h2", {}, existing ? `Edit ${fullName(existing)}` : "New Troubleshooter"), form);
+  dialog.showModal();
+}
+
+function renderRolls(s: GameState): void {
+  const ctx = { state: s, submit: (a: Action) => submit(a).then(() => undefined) };
+  const holder = $<HTMLDivElement>("#request");
+  // Keep a half-filled request form across updates; rebuild only when characters change.
+  const key = Object.values(s.characters).map((c) => `${c.id}:${fullName(c)}`).join("|");
+  if (holder.dataset.key !== key) {
+    holder.dataset.key = key;
+    holder.replaceChildren(requestForm(ctx));
+  }
+  $("#rolls").replaceChildren(...rollCards(ctx));
+  $<HTMLParagraphElement>("#rolls-empty").hidden = s.rolls.length > 0;
+}
+
+function renderDrafts(s: GameState): void {
+  const drafts = s.gate.drafts;
+  $<HTMLParagraphElement>("#drafts-empty").hidden = drafts.length > 0;
+  $("#drafts").replaceChildren(
+    ...drafts.map((draft) => {
+      const ev = draft.event;
+      const text =
+        ev.type === "nodeRolled"
+          ? `${ev.label ? `${ev.label} — ` : ""}${describeRoll(ev.result)}`
+          : ev.type === "noteSent"
+            ? `Note to ${ev.to.map(nameOf).join(", ")}: ${ev.text}`
+            : describeEvent({ ...ev, id: 0 }, characterName);
+      return h(
+        "li",
+        {},
+        h("div", {}, text),
+        h("div", { class: "meta" }, `Draft #${String(draft.id)} · will go to ${describeAudience(ev.audience)}`),
+        h(
+          "div",
+          { class: "actions" },
+          h("button", { type: "button", onclick: () => void submit({ type: "approveDraft", by: GM, draftId: draft.id }) }, "Approve & send"),
+          h("button", { type: "button", class: "danger", onclick: () => void submit({ type: "discardDraft", by: GM, draftId: draft.id }) }, "Discard"),
+        ),
+      );
     }),
+  );
+  $<HTMLInputElement>("#auto-node").checked = s.gate.autoPublish.includes("nodeRolled");
+}
+
+function renderUsers(): void {
+  $("#vtt-users").replaceChildren(
+    ...users.map((u) => h("li", {}, `${u.name}${u.isGM ? " (GM)" : ""}${u.active ? "" : " — offline"}`, h("div", { class: "meta" }, `id ${u.id}`))),
   );
 }
 
-async function main(): Promise<void> {
-  const store = webStorageStore(localStorage, STORAGE_KEY);
-  const vtt = vttAdapter();
-  const host = await startHost({
-    store,
-    adapters: vtt ? [consolePanel(), vtt] : [consolePanel()],
-    seed: crypto.randomUUID(),
-    onDeliveryFailure: (f) => console.error(`delivery to ${f.adapterId} failed`, f.error),
-  });
-  renderDrafts(host);
+// --- Static controls ---------------------------------------------------------------------------
 
-  $<HTMLFormElement>("#roll-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    void submit(host, readRollForm(event.currentTarget as HTMLFormElement));
+$<HTMLButtonElement>("#new-character").addEventListener("click", () => openEditor(undefined));
+$<HTMLInputElement>("#auto-node").addEventListener("change", (event) => {
+  const enabled = (event.currentTarget as HTMLInputElement).checked;
+  void submit({ type: "setAutoPublish", by: GM, eventType: "nodeRolled", enabled });
+});
+$<HTMLFormElement>("#quick-roll").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const f = new FormData(event.currentTarget as HTMLFormElement);
+  const audience: RequestedAudience = f.get("audience") === "all" ? { kind: "all" } : { kind: "gm" };
+  const label = String(f.get("label") ?? "").trim();
+  void submit({
+    type: "rollNode",
+    by: GM,
+    node: Number(f.get("node")),
+    treasonStars: Number(f.get("treasonStars") ?? 0),
+    audience,
+    ...(label !== "" && { label }),
+    ...(f.get("preApproved") !== null && { preApproved: true as const }),
   });
-  $<HTMLInputElement>("#auto-node").addEventListener("change", (event) => {
-    const enabled = (event.currentTarget as HTMLInputElement).checked;
-    void submit(host, { type: "setAutoPublish", by: GM, eventType: "nodeRolled", enabled });
-  });
-  $<HTMLButtonElement>("#reset").addEventListener("click", () => {
-    if (!confirm("Start a new game? This erases the current game state.")) return;
-    store.clear();
-    location.reload();
-  });
-}
-
-void main();
+});

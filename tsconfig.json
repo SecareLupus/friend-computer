@@ -5,10 +5,16 @@
       "path": "packages/core"
     },
     {
+      "path": "packages/content"
+    },
+    {
       "path": "packages/foundry"
     },
     {
       "path": "packages/gm-app"
+    },
+    {
+      "path": "packages/gm-server"
     }
   ]
 }

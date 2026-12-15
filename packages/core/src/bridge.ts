@@ -1,4 +1,5 @@
 import type { SubmitResult } from "./adapter.js";
+import type { Mirror } from "./project.js";
 import type { Action, GameEvent } from "./types.js";
 
 /**
@@ -26,7 +27,9 @@ export type BridgeMessage =
   | { readonly type: "users"; readonly users: readonly BridgeUser[] }
   | { readonly type: "submit"; readonly id: string; readonly action: Action }
   | { readonly type: "result"; readonly id: string; readonly result: SubmitResult }
-  | { readonly type: "deliver"; readonly events: readonly GameEvent[] };
+  | { readonly type: "deliver"; readonly events: readonly GameEvent[] }
+  /** Host → VTT: projections to mirror (D9). Sent on connect and after every change. */
+  | { readonly type: "mirror"; readonly mirror: Mirror };
 
 export type BridgeEnvelope = BridgeMessage & { readonly tag: typeof BRIDGE_TAG; readonly v: typeof BRIDGE_VERSION };
 
@@ -34,7 +37,7 @@ export function envelope(message: BridgeMessage): BridgeEnvelope {
   return { ...message, tag: BRIDGE_TAG, v: BRIDGE_VERSION };
 }
 
-const TYPES: ReadonlySet<string> = new Set(["hello", "welcome", "users", "submit", "result", "deliver"]);
+const TYPES: ReadonlySet<string> = new Set(["hello", "welcome", "users", "submit", "result", "deliver", "mirror"]);
 
 /**
  * Accept only well-formed envelopes of this protocol and version. Checks the shape the
@@ -63,6 +66,10 @@ export function parseBridgeMessage(data: unknown): BridgeMessage | undefined {
         : undefined;
     case "deliver":
       return Array.isArray(m.events) ? (m as unknown as BridgeMessage) : undefined;
+    case "mirror":
+      return isObject(m.mirror) && Array.isArray(m.mirror.characters) && Array.isArray(m.mirror.views)
+        ? (m as unknown as BridgeMessage)
+        : undefined;
     default:
       return undefined;
   }

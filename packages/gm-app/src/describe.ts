@@ -1,4 +1,16 @@
-import type { Audience, BridgeUser, GameEvent, Issuer, NodeRollResult, PlayerId } from "@friend-computer/core";
+import {
+  SKILL_LABELS,
+  STAT_LABELS,
+  type Audience,
+  type BridgeUser,
+  type GameEvent,
+  type Issuer,
+  type NodeRollResult,
+  type PlayerId,
+  type RollChange,
+  type RollTerms,
+  type RollView,
+} from "@friend-computer/core";
 
 /** Display names reported by the connected VTT. Unknown ids are shown as-is. */
 const names = new Map<PlayerId, string>();
@@ -28,18 +40,52 @@ export function describeRoll(r: NodeRollResult): string {
   return `NODE ${String(r.node)}: [${dice}] + Computer die ${String(r.computerDie)} → ${String(r.successes)} success${r.successes === 1 ? "" : "es"}`;
 }
 
+export function describeTerms(t: RollTerms): string {
+  return `${STAT_LABELS[t.stat]} + ${SKILL_LABELS[t.skill]}${t.secret ? " (secret)" : ""}`;
+}
+
+const CHANGES: Record<RollChange, string> = {
+  requestRoll: "requested",
+  acceptRoll: "accepted",
+  counterRoll: "counter-proposed",
+  answerCounter: "counter answered",
+  adjustRoll: "adjusted",
+  declareGear: "rolled",
+  tellOutcome: "outcome told",
+  spendMoxie: "Moxie spent",
+  passMoxie: "Moxie passed",
+  closeMoxie: "resolved",
+  cancelRoll: "cancelled",
+};
+
+function describeRollView(change: RollChange, r: RollView, characterName: (id: string) => string): string {
+  const who = characterName(r.characterId);
+  const head = `Roll #${String(r.id)} ${CHANGES[change]}: ${who} — ${r.action} (${describeTerms(r.terms)})`;
+  if (change === "counterRoll" && r.counter) return `${head} → proposes ${describeTerms(r.counter)}: “${r.counter.reason}”`;
+  if (change === "spendMoxie") {
+    const s = r.spends.at(-1);
+    return s ? `${head} → ${characterName(s.characterId)} spends ${String(s.spent)} Moxie to ${s.direction}` : head;
+  }
+  if (change === "closeMoxie" && r.outcome?.net !== undefined) return `${head} → ${String(r.outcome.net)} net successes`;
+  return head;
+}
+
 /** One-line summary of any event, for the GM log. */
-export function describeEvent(e: GameEvent): string {
+export function describeEvent(e: GameEvent, characterName: (id: string) => string = (id) => id): string {
   switch (e.type) {
     case "nodeRolled":
       return `${e.label ? `${e.label} — ` : ""}${describeRoll(e.result)}`;
     case "noteSent":
       return `${e.by.kind === "player" ? "[OOC] " : ""}Note to ${nameList(e.to)}: ${e.text}`;
+    case "rollUpdated":
+      return describeRollView(e.change, e.roll, characterName);
     case "draftCreated":
       return `Draft #${String(e.draft.id)} created`;
     case "draftDiscarded":
       return `Draft #${String(e.draftId)} discarded`;
     case "autoPublishChanged":
       return `Auto-publish ${e.eventType}: ${e.enabled ? "on" : "off"}`;
+    case "characterChanged":
+      return `Character ${e.name} ${e.change}${e.reason ? ` (${e.reason})` : ""}`;
   }
 }

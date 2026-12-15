@@ -4,14 +4,12 @@
   "private": true,
   "license": "AGPL-3.0-or-later",
   "type": "module",
-  "description": "Local GM app: the single authority (D9). Hosts core, the approval queue and the Foundry link.",
+  "description": "GM console: a browser client of the GM server (D21). Renders state, sends GM actions, relays to Foundry.",
   "dependencies": {
     "@friend-computer/core": "0.0.0"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "build": "vite build"
   },
   "devDependencies": {
     "vite": "^8.4.2"

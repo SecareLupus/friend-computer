@@ -27,7 +27,19 @@ npm install
 npm run check   # typecheck + lint + test
 ```
 
-Run the GM console: `npm run dev:gm` (serves <http://localhost:47321>).
+### GM server and console
+
+The GM server (D21) runs the engine, keeps the game on disk and serves the GM console on
+<http://localhost:47321> (this machine only).
+
+```sh
+npm run dev:gm                     # console served from source (development)
+npm run start:gm                   # console built first
+npm run dev:gm -- --game tuesday   # another game; see --help for --data-dir and --port
+```
+
+Games are kept in `~/.local/share/friend-computer/games/<name>/` (an action log plus
+snapshots). Back a game up by copying its folder.
 
 ### Foundry VTT (V14)
 

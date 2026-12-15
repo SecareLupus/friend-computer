@@ -204,6 +204,15 @@ mechanics (pp. 134–135), so cards are a presentation of engine state; they add
   combat (the book lists them under combat, p. 137).
 - **Troubleshooter of the Weekcycle:** the book gives two vote procedures (pp. 13, 26).
   The GM breaks ties, and may give the award to all tied Troubleshooters.
+- **Blind Moxie spends:** everything committed is spent, even past the dice there are to
+  flip. Underspend and the roll still fails; overspend and the Moxie is wasted. This
+  keeps a blind spend blind.
+- **Service group erratum (p22):** the table gives −1 Operate to both CPU and R&D and
+  −1 Bureaucracy to no one; every other Skill appears exactly once. R&D's Operate is
+  taken as a misprint for Bureaucracy (CPU *is* the bureaucracy). No published errata
+  found.
+- **Levitation** is selectable at creation; its absence from the p23 table is treated
+  as an oversight. Every supported mutant power is selectable at creation.
 
 ## D21 — The GM app runs on a local server
 

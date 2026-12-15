@@ -26,7 +26,17 @@ declare global {
   interface FoundryActor {
     readonly id: string;
     readonly name: string;
-    readonly system: Record<string, unknown>;
+    readonly type: string;
+    readonly isOwner: boolean;
+    readonly system: { readonly characterId?: string; readonly json?: string } & Record<string, unknown>;
+    readonly ownership: Readonly<Record<string, number>>;
+    readonly sheet: { readonly rendered: boolean; render(force?: boolean): Promise<unknown> };
+    update(data: Record<string, unknown>, operation?: object): Promise<unknown>;
+    delete(operation?: object): Promise<unknown>;
+  }
+
+  interface FoundryActors extends Iterable<FoundryActor> {
+    get(id: string): FoundryActor | undefined;
   }
 
   /** Context passed to a CONFIG.queries handler; `user` is the authenticated sender. */
@@ -35,8 +45,18 @@ declare global {
     readonly timeout?: number;
   }
 
-  interface ActorSheetV2Instance {
+  interface ApplicationV2Instance {
     readonly element: HTMLElement;
+    readonly rendered: boolean;
+    render(options?: boolean | object): Promise<unknown>;
+    close(options?: object): Promise<unknown>;
+    bringToFront(): void;
+    _renderHTML(context: object, options: object): Promise<unknown>;
+    _replaceHTML(result: unknown, content: HTMLElement, options: object): void;
+  }
+  type ApplicationV2Class = new (options?: object) => ApplicationV2Instance;
+
+  interface ActorSheetV2Instance extends ApplicationV2Instance {
     readonly document: FoundryActor;
     _prepareContext(options: object): Promise<Record<string, unknown>>;
   }
@@ -48,6 +68,7 @@ declare global {
   const game: {
     readonly user: FoundryUser;
     readonly users: FoundryUsers;
+    readonly actors: FoundryActors;
     readonly settings: {
       register(namespace: string, key: string, config: object): void;
       get(namespace: string, key: string): unknown;
@@ -68,6 +89,14 @@ declare global {
     Actor: { dataModels: Record<string, TypeDataModelClass> };
   };
 
+  const CONST: {
+    readonly DOCUMENT_OWNERSHIP_LEVELS: { readonly NONE: 0; readonly LIMITED: 1; readonly OBSERVER: 2; readonly OWNER: 3 };
+  };
+
+  const Actor: {
+    create(data: Record<string, unknown>, operation?: object): Promise<FoundryActor | undefined>;
+  };
+
   const ChatMessage: {
     create(data: Record<string, unknown>): Promise<unknown>;
   };
@@ -78,9 +107,12 @@ declare global {
 
   const foundry: {
     abstract: { TypeDataModel: TypeDataModelClass };
-    data: { fields: { StringField: DataFieldClass; NumberField: DataFieldClass } };
+    data: { fields: { StringField: DataFieldClass } };
     applications: {
-      api: { HandlebarsApplicationMixin(base: ActorSheetV2Class): ActorSheetV2Class };
+      api: {
+        ApplicationV2: ApplicationV2Class;
+        HandlebarsApplicationMixin(base: ActorSheetV2Class): ActorSheetV2Class;
+      };
       sheets: { ActorSheetV2: ActorSheetV2Class };
     };
     documents: {

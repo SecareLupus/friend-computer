@@ -5,6 +5,7 @@ import {
   type BridgeMessage,
   type BridgeUser,
   type GameEvent,
+  type Mirror,
   type SubmitResult,
 } from "@friend-computer/core";
 import { SUBMIT_TIMEOUT_MS } from "./constants.js";
@@ -12,6 +13,8 @@ import { SUBMIT_TIMEOUT_MS } from "./constants.js";
 export interface GmBridgeOptions {
   /** Called with events the host delivers, in id order. */
   readonly onDeliver: (events: readonly GameEvent[]) => Promise<void>;
+  /** Called with each projection the host sends (D9 mirror). */
+  readonly onMirror: (mirror: Mirror) => void;
   /** Current platform users, sent to the host on connect and on change. */
   readonly users: () => BridgeUser[];
   /** Looked up when needed: translations are not loaded yet at `init`. */
@@ -110,6 +113,9 @@ export class GmBridge {
       case "result":
         this.#pending.get(message.id)?.(message.result);
         this.#pending.delete(message.id);
+        return;
+      case "mirror":
+        this.#options.onMirror(message.mirror);
         return;
       case "deliver": {
         const events = message.events;

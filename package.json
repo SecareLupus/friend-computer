@@ -11,11 +11,12 @@
     "packages/*"
   ],
   "scripts": {
-    "typecheck": "tsc -b && tsc -p packages/core/tsconfig.test.json",
+    "typecheck": "tsc -b && tsc -p packages/core/tsconfig.test.json && tsc -p packages/gm-server/tsconfig.test.json && tsc -p packages/gm-app/tsconfig.test.json && tsc -p packages/foundry/tsconfig.test.json",
     "lint": "eslint .",
     "test": "vitest run",
     "check": "npm run typecheck && npm run lint && npm test",
-    "dev:gm": "npm run dev -w @friend-computer/gm-app",
+    "dev:gm": "tsc -b packages/gm-server && node packages/gm-server/dist/main.js --dev",
+    "start:gm": "npm run build -w @friend-computer/gm-app && tsc -b packages/gm-server && node packages/gm-server/dist/main.js",
     "link:foundry": "node scripts/link-foundry.mjs",
     "build:foundry": "npm run build -w @friend-computer/foundry",
     "watch:foundry": "npm run watch -w @friend-computer/foundry"

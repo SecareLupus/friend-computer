@@ -11,9 +11,13 @@ export {
   type BridgeMessage,
   type BridgeUser,
 } from "./bridge.js";
+export * from "./character.js";
+export { parseConsoleMessage, type ConsoleMessage, type ServerMessage } from "./link.js";
 export { startHost, type DeliveryFailure, type Host, type HostOptions } from "./host.js";
 export { reachesPlayers, resolveAudience } from "./audience.js";
 export { MAX_NODE, MAX_TREASON_STARS, rollNodeDice, scoreNodeRoll } from "./node.js";
-export { createGameState, type GameState, type GateState } from "./state.js";
+export * from "./project.js";
+export * from "./roll.js";
+export { createGameState, migrateState, SCHEMA_VERSION, type GameState, type GateState } from "./state.js";
 export { nextInt, nextUint32, RngCursor, seedRng, type RngState } from "./rng.js";
 export type * from "./types.js";

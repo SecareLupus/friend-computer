@@ -6,9 +6,10 @@ chat bot). You should be able to write a new adapter from this page and the type
 
 ## Roles
 
-- **Host:** exactly one, in the GM app (D9). It owns the only `GameState`, runs
-  `apply`, persists state through a `StateStore`, and fans events out to adapters.
-  `startHost()` in core is the reference implementation.
+- **Host:** exactly one: the GM server (D9, D21). It owns the only `GameState`, runs
+  `apply`, persists through a `StateStore` (`initialize` a new game, then `commit` each
+  action with its resulting state), and fans events out. `startHost()` in core is the
+  reference implementation; `packages/gm-server` stores games on disk.
 - **Adapter:** any number. An input/output device. It **runs no rules** and holds no
   authoritative state.
 
@@ -57,7 +58,8 @@ interface Adapter {
    delivered to the GM must be labelled **OOC** (D6).
 6. **Never show more than the audience allows.** If the platform cannot deliver
    privately (no whispers), show the event to the GM only and say so. Never broadcast
-   a restricted event.
+   a restricted event. **Check what "private" means on your platform:** Foundry's
+   whispers are hidden in the UI but still sent to every client, so they do not count.
 7. **Ignore event types you don't render**; never throw on them. New types will be
    added.
 8. **Events arrive in `id` order.** Ids are monotonic in publication order, so an
@@ -78,10 +80,22 @@ interface Adapter {
   nothing is delivered.
 - Every adapter receives every published event.
 
+## State mirrors (M1)
+
+Raw `GameState` never goes to adapters: it holds drafts, the RNG and every secret.
+Core projects it per audience (`packages/core/src/project.ts`):
+
+- `PublicCharacter`: a character without its secret side. Safe for anyone; a VTT may
+  store it in shared documents.
+- `PlayerView`: what one player may see: every `PublicCharacter`, the secret sides of
+  the characters they own, and redacted roll sessions (open rolls, plus their own
+  secret ones). Deliver it **only to that player's client**, never into a shared
+  document.
+- `Mirror`: the public characters plus a `PlayerView` per player, sent to the VTT's
+  GM client after every change. The Foundry adapter writes the public part into actors
+  and passes each view on with `User#query`.
+
 ## Not yet defined
 
-- **State mirrors.** Foundry shows a read-only copy of engine state (D9). Raw
-  `GameState` must not be sent to adapters: it contains drafts and the RNG state.
-  A per-audience projection is defined in M1.
-- **Reconnect and replay.** Event ids make replay possible, but there is no event log
-  yet. See the "Revisit later" note under D9.
+- **Reconnect and replay.** The GM server keeps an action log, but adapters cannot ask
+  for missed events yet. See the "Revisit later" note under D9.

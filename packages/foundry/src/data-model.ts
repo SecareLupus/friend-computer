@@ -1,18 +1,20 @@
-export const CLEARANCES = ["infrared", "red", "orange", "yellow", "green", "blue", "indigo", "violet", "ultraviolet"];
-
 /**
- * Troubleshooter actor data. In M0 this is a placeholder; from M1 it is a read-only
- * mirror of engine state written by the GM client (D9). Built lazily because the
- * Foundry base classes exist only at runtime.
+ * Troubleshooter actor data: a read-only mirror of the engine's public projection (D9).
+ * Written only by the GM's client from `Mirror` messages. The secret side is never
+ * stored here: Foundry sends every document to every client (M1 plan, "Secrets never go
+ * into Foundry documents").
+ *
+ * The whole PublicCharacter is one JSON string, so each update replaces it outright;
+ * Foundry merges object updates key by key, which would keep cleared fields alive.
+ * Built lazily because the Foundry base classes exist only at runtime.
  */
 export function createTroubleshooterModel(): TypeDataModelClass {
-  const { StringField, NumberField } = foundry.data.fields;
+  const { StringField } = foundry.data.fields;
   return class TroubleshooterData extends foundry.abstract.TypeDataModel {
     static defineSchema() {
       return {
-        clearance: new StringField({ required: true, initial: "red", choices: CLEARANCES }),
-        treasonStars: new NumberField({ required: true, integer: true, min: 0, max: 5, initial: 0 }),
-        moxie: new NumberField({ required: true, integer: true, min: 0, max: 8, initial: 8 }),
+        characterId: new StringField({ required: true, blank: true, initial: "" }),
+        json: new StringField({ required: true, blank: true, initial: "" }),
       };
     }
   };

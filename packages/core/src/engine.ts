@@ -1,7 +1,9 @@
 import { reachesPlayers, resolveAudience } from "./audience.js";
+import { validateCharacterData } from "./character.js";
 import { rollNodeDice } from "./node.js";
+import { applyRollAction, redactRoll } from "./roll.js";
 import type { GameState } from "./state.js";
-import type { Action, ContentEventBody, DistributiveOmit, Draft, GameEvent, GateEvent, Issuer } from "./types.js";
+import type { Action, Audience, ContentEventBody, DistributiveOmit, Draft, GameEvent, GateEvent, Issuer } from "./types.js";
 
 export type ApplyResult =
   | { readonly ok: true; readonly state: GameState; readonly events: readonly GameEvent[] }
@@ -66,7 +68,68 @@ export function apply(state: GameState, action: Action): ApplyResult {
       const s = { ...state, gate: { ...state.gate, autoPublish } };
       return gateEvent(s, { type: "autoPublishChanged", eventType: action.eventType, enabled: action.enabled });
     }
+    case "createCharacter": {
+      if (action.by.kind !== "gm") return fail("only the GM can create characters");
+      const data = validateCharacterData(action.data);
+      if (typeof data === "string") return fail(data);
+      const id = `c${String(state.nextCharacterId)}`;
+      const s: GameState = {
+        ...state,
+        characters: { ...state.characters, [id]: { ...data, id } },
+        nextCharacterId: state.nextCharacterId + 1,
+      };
+      return gateEvent(s, { type: "characterChanged", characterId: id, change: "created", name: data.name });
+    }
+    case "updateCharacter": {
+      if (action.by.kind !== "gm") return fail("only the GM can change characters");
+      if (!state.characters[action.characterId]) return fail(`no character ${action.characterId}`);
+      const data = validateCharacterData(action.data);
+      if (typeof data === "string") return fail(data);
+      if (action.reason !== undefined && action.reason.length > 300) return fail("reason must be at most 300 characters");
+      const s: GameState = { ...state, characters: { ...state.characters, [action.characterId]: { ...data, id: action.characterId } } };
+      return gateEvent(s, {
+        type: "characterChanged",
+        characterId: action.characterId,
+        change: "updated",
+        name: data.name,
+        ...(action.reason !== undefined && action.reason.trim() !== "" && { reason: action.reason.trim() }),
+      });
+    }
+    case "deleteCharacter": {
+      if (action.by.kind !== "gm") return fail("only the GM can delete characters");
+      const c = state.characters[action.characterId];
+      if (!c) return fail(`no character ${action.characterId}`);
+      if (state.rolls.some((r) => r.characterId === c.id || r.targetId === c.id)) {
+        return fail(`${c.name} is in a roll in progress; cancel it first`);
+      }
+      const characters = Object.fromEntries(Object.entries(state.characters).filter(([id]) => id !== c.id));
+      return gateEvent({ ...state, characters }, { type: "characterChanged", characterId: c.id, change: "deleted", name: c.name });
+    }
+    case "requestRoll":
+    case "acceptRoll":
+    case "counterRoll":
+    case "answerCounter":
+    case "adjustRoll":
+    case "declareGear":
+    case "tellOutcome":
+    case "spendMoxie":
+    case "passMoxie":
+    case "closeMoxie":
+    case "cancelRoll": {
+      const step = applyRollAction(state, action);
+      if (typeof step === "string") return fail(step);
+      const owner = step.state.characters[step.roll.characterId]?.owner ?? state.characters[step.roll.characterId]?.owner;
+      // Open rolls are public. Secret rolls reach only the roller's player (D17).
+      const audience: Audience = !step.roll.terms.secret
+        ? { kind: "all" }
+        : owner !== undefined
+          ? { kind: "players", playerIds: [owner] }
+          : { kind: "gm" };
+      return publish(step.state, [{ type: "rollUpdated", by: action.by, audience, change: action.type, roll: redactRoll(step.roll) }]);
+    }
   }
+  // Actions arrive over the network, so the type may be anything at runtime.
+  return fail(`unknown action type ${String((action as { type: unknown }).type)}`);
 }
 
 function fail(error: string): ApplyResult {

@@ -5,6 +5,7 @@ import {
   type Adapter,
   type BridgeMessage,
   type BridgeUser,
+  type Mirror,
   type SubmitResult,
 } from "@friend-computer/core";
 
@@ -17,11 +18,16 @@ export interface VttBridgeOptions {
   readonly onStatus: (status: "waiting" | "connected" | "closed") => void;
 }
 
+/*
+ * Since D21 the console is a client of the GM server: it relays between the VTT that
+ * opened it (postMessage) and the server (WebSocket). The engine runs in the server.
+ */
+
 /**
  * Adapter for a VTT GM client reached over window.postMessage (M0 link candidate 1).
  * The VTT stamps `by` from its authenticated user before submitting (adapter rule 1).
  */
-export function vttBridge(options: VttBridgeOptions): Adapter {
+export function vttBridge(options: VttBridgeOptions): Adapter & { sendMirror(mirror: Mirror): void } {
   const post = (message: BridgeMessage) => {
     options.peer.postMessage(envelope(message), options.origin);
   };
@@ -29,6 +35,9 @@ export function vttBridge(options: VttBridgeOptions): Adapter {
 
   return {
     id: "vtt-bridge",
+    sendMirror(mirror) {
+      if (!options.peer.closed) post({ type: "mirror", mirror });
+    },
     deliver(events) {
       if (options.peer.closed) return Promise.reject(new Error("VTT window is closed"));
       post({ type: "deliver", events });

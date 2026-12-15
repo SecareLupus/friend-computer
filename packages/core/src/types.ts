@@ -1,3 +1,6 @@
+import type { CharacterData, CharacterId, Skill, Stat } from "./character.js";
+import type { RollChange, RollId, RollView } from "./roll.js";
+
 /** Who issued an action. */
 export type Issuer =
   | { readonly kind: "gm" }
@@ -78,6 +81,16 @@ export type ContentEvent = EventBase &
         readonly to: readonly PlayerId[];
         readonly text: string;
       }
+    | {
+        /**
+         * A step of a negotiated roll (D17). The roll is redacted for players: hidden
+         * DIFF and secret dice never appear here. Published without a draft: the GM's
+         * own click on each step is the sign-off (D7).
+         */
+        readonly type: "rollUpdated";
+        readonly change: RollChange;
+        readonly roll: RollView;
+      }
   );
 
 export type ContentEventType = ContentEvent["type"];
@@ -97,6 +110,14 @@ export type GateEvent = EventBase &
     | { readonly type: "draftCreated"; readonly draft: Draft }
     | { readonly type: "draftDiscarded"; readonly draftId: DraftId }
     | { readonly type: "autoPublishChanged"; readonly eventType: ContentEventType; readonly enabled: boolean }
+    | {
+        /** Character data is shown through the mirror (projection), not events; this is the GM's log line. */
+        readonly type: "characterChanged";
+        readonly characterId: CharacterId;
+        readonly change: "created" | "updated" | "deleted";
+        readonly name: string;
+        readonly reason?: string;
+      }
   );
 
 export type GameEvent = ContentEvent | GateEvent;
@@ -140,4 +161,66 @@ export type Action =
       readonly type: "setAutoPublish";
       readonly eventType: ContentEventType;
       readonly enabled: boolean;
-    });
+    })
+  // Characters (GM only). Updates replace the whole record; the GM can set any value.
+  | (ActionBase & { readonly type: "createCharacter"; readonly data: CharacterData })
+  | (ActionBase & {
+      readonly type: "updateCharacter";
+      readonly characterId: CharacterId;
+      readonly data: CharacterData;
+      readonly reason?: string;
+    })
+  | (ActionBase & { readonly type: "deleteCharacter"; readonly characterId: CharacterId })
+  // Negotiated rolls (D17, D20). See roll.ts for the sequence.
+  | (ActionBase & {
+      readonly type: "requestRoll";
+      readonly characterId: CharacterId;
+      readonly action: string;
+      readonly stat: Stat;
+      readonly skill: Skill;
+      readonly secret: boolean;
+      readonly difficulty: number;
+      readonly difficultyHidden?: boolean;
+      readonly targetId?: CharacterId;
+      readonly armour?: number;
+      readonly successModifier?: number;
+      readonly situational?: number;
+    })
+  | (ActionBase & { readonly type: "acceptRoll"; readonly rollId: RollId })
+  | (ActionBase & {
+      readonly type: "counterRoll";
+      readonly rollId: RollId;
+      readonly stat: Stat;
+      readonly skill: Skill;
+      readonly secret: boolean;
+      readonly reason: string;
+    })
+  | (ActionBase & {
+      readonly type: "answerCounter";
+      readonly rollId: RollId;
+      readonly accept: boolean;
+      /** The GM may change the DIFF when accepting, e.g. if the new Skill fits worse. */
+      readonly difficulty?: number;
+    })
+  | (ActionBase & {
+      readonly type: "adjustRoll";
+      readonly rollId: RollId;
+      readonly terms?: { readonly stat: Stat; readonly skill: Skill; readonly secret: boolean };
+      readonly difficulty?: number;
+      readonly difficultyHidden?: boolean;
+      readonly armour?: number;
+      readonly successModifier?: number;
+      readonly situational?: number;
+    })
+  | (ActionBase & { readonly type: "declareGear"; readonly rollId: RollId; readonly gearIds: readonly string[] })
+  | (ActionBase & { readonly type: "tellOutcome"; readonly rollId: RollId; readonly outcome: "success" | "failure" })
+  | (ActionBase & {
+      readonly type: "spendMoxie";
+      readonly rollId: RollId;
+      readonly characterId: CharacterId;
+      readonly count: number;
+      readonly direction: "help" | "hinder";
+    })
+  | (ActionBase & { readonly type: "passMoxie"; readonly rollId: RollId; readonly characterId: CharacterId })
+  | (ActionBase & { readonly type: "closeMoxie"; readonly rollId: RollId })
+  | (ActionBase & { readonly type: "cancelRoll"; readonly rollId: RollId });

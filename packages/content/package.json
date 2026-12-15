@@ -1,0 +1,20 @@
+{
+  "name": "@friend-computer/content",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "type": "module",
+  "description": "Paraphrased Perfect Edition mechanics data (D18): service groups, secret societies, mutant powers, items.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@friend-computer/core": "0.0.0"
+  }
+}
