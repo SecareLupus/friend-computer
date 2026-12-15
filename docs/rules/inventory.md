@@ -92,7 +92,7 @@ Page numbers are the book's printed page numbers.
 | Escalation | Already-checked box → next unchecked, more severe | 34, 137 | `wounds` ✅ | M1 | |
 | Generic wound | Non-roll harm: check the first unchecked box | 34 | `wounds` ✅ | M1 | ✋ |
 | Healing | Medkit: meet DIFF → remove the most severe wound, +1 more per extra success; its Treason effect makes a wound one step worse. Docbot ✋: heal one, heal all, or cause wounds | 34, 40 | `wounds` ✅ | M1 | Item entry extends the general rule (no conflict). Medkit on a dead clone: −1 Moxie (see Losses) |
-| No positioning | No movement or area rules | 33 | — | — | Maps (M5) are visual only |
+| No positioning | No movement or area rules | 33 | — | — | Maps (M2, D22) carry no movement rules |
 
 ## Treason
 
