@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ITEMS, MUTANT_POWERS, SECRET_SOCIETIES, SERVICE_GROUPS, catalogueItem, validateContent } from "./index.js";
+import { BUTTON_IDEAS, FIRST_NAMES, ITEMS, MUTANT_POWERS, SECRET_SOCIETIES, SERVICE_GROUPS, catalogueItem, validateContent } from "./index.js";
 
 const byId = <T extends { id: string }>(rows: readonly T[], id: string): T => rows.find((r) => r.id === id)!;
 
@@ -151,5 +151,24 @@ describe("equipment catalogue (pp. 38–42)", () => {
     expect(problems).toContain("items.fakeArmour: kind weapon does not match category armour");
     expect(problems).toContain("items.fakeArmour: only armour has protects");
     expect(problems).toContain("items.fakeArmour: protects against sonic, which no weapon deals");
+  });
+});
+
+describe("random-generation lists", () => {
+  it("names are unique single words a clone name accepts", () => {
+    expect(new Set(FIRST_NAMES).size).toBe(FIRST_NAMES.length);
+    for (const n of FIRST_NAMES) expect(n).toMatch(/^[A-Z][a-z]+$/);
+  });
+
+  it("button ideas are unique short sentences, both kinds, marked as AI drafts", () => {
+    const texts = BUTTON_IDEAS.map((b) => b.text);
+    expect(new Set(texts).size).toBe(texts.length);
+    for (const b of BUTTON_IDEAS) {
+      expect(b.draft).toBe("ai");
+      expect(b.text.length).toBeLessThanOrEqual(120);
+      expect(b.text).toMatch(/^[A-Z].*\.$/);
+    }
+    expect(BUTTON_IDEAS.filter((b) => b.kind === "violence").length).toBeGreaterThanOrEqual(20);
+    expect(BUTTON_IDEAS.filter((b) => b.kind === "treason").length).toBeGreaterThanOrEqual(20);
   });
 });

@@ -216,6 +216,24 @@ Every room type also records:
 3. Rosters: save, load and reuse pregens. The quick-start flow: "new run → random
    team or creation → briefing".
 
+**Phase A done.** As built:
+- *Runs* (`core/run.ts`): every game has a run (number, phase, clones per mission, default
+  6). The GM moves between the six phases freely; each change is a public chat card.
+  "Start the next mission" resets per-run state for everyone: clone #1 with a fresh pack,
+  Moxie 8, no wounds, flags, duty or objectives. XP, gear, society, power and favours
+  stay. Open combat, accusations, power uses and favours are cleared. State v4.
+- *Random Troubleshooters* (`core/random.ts`): guided creation with every choice drawn
+  from the game's seeded RNG. A team runs a simulated Skill draft; a single character
+  gets the non-competitive spread. Names and button ideas are new content (button ideas
+  in our own words, AI draft).
+- *Duties:* `assignMbds`; the console shuffles the six duties over the team.
+- *Console Mission panel:* phase bar, random Troubleshooters for every connected player
+  without one, a random GM-controlled Troubleshooter, random duties, clones per mission,
+  next mission, and rosters (save to a JSON file, load into any game; owners not
+  connected become GM-controlled).
+- *Play-through* extended: a phase change in chat, random duties, a random GM-controlled
+  Troubleshooter, and the next mission resetting clones and flags.
+
 ### Phase B — sector generator
 4. Room-type content table and sector presets.
 5. Rooms-and-hallways generator (core), floors mode: rooms, the four hallway widths,

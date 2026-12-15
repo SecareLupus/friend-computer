@@ -52,8 +52,13 @@ Create a world on the **Friend Computer** system. As GM, open the console from a
 Troubleshooter sheet or with Ctrl+Shift+F, and allow the connection once in the
 console. See [`docs/spikes/gm-app-link.md`](docs/spikes/gm-app-link.md).
 
-To make Troubleshooters, start **Character creation** in the console with the players
-who are connected. Each player fills in their own from the Friend Computer panel in
+For a game with no preparation, use the console's **Mission** panel: one click gives every
+connected player a random Troubleshooter, another hands out duties, and the phase bar
+walks the mission from Alert to Debriefing. Save the team as a roster to reuse it, or
+start the next mission in the same game for a campaign.
+
+To let players make their own Troubleshooters, start **Character creation** in the
+console with the players who are connected. Each player fills in their own from the Friend Computer panel in
 Foundry (it opens itself), and the Skill draft runs there turn by turn. The GM can act
 for any seat, finishes creation, and can edit anything afterwards.
 

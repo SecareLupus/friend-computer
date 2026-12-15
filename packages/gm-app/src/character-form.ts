@@ -73,7 +73,7 @@ export function parseList(text: string): string[] {
   return text.split("\n").map((l) => l.trim()).filter((l) => l !== "");
 }
 
-const MBD_LABELS: Record<Mbd, string> = {
+export const MBD_LABELS: Record<Mbd, string> = {
   teamLeader: "Team Leader",
   equipmentOfficer: "Equipment Officer",
   happinessOfficer: "Happiness Officer",

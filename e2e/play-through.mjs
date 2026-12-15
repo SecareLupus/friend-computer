@@ -311,6 +311,26 @@ try {
     await popup.locator("#combat button", { hasText: "End combat" }).click();
     return await status("Ben");
   });
+  // --- Runs (M2 Phase A) -------------------------------------------------------------------------
+  await step("GM moves to Debriefing; the phase is announced in chat", async () => {
+    await popup.locator("#run .phases button", { hasText: "Debriefing" }).click();
+    await p3.page.waitForFunction(() => game.messages.contents.some((m) => m.content.includes("Debriefing")), null, { timeout: 10000 });
+  });
+  await step("random duties and a random GM-controlled Troubleshooter", async () => {
+    await popup.locator("#run button", { hasText: "Hand out duties at random" }).click();
+    await popup.waitForFunction(() => !document.querySelector("#run")?.textContent.includes("No duties assigned"), null, { timeout: 10000 });
+    await popup.locator("#run button", { hasText: "Random GM-controlled Troubleshooter" }).click();
+    await popup.waitForFunction(() => document.querySelectorAll("#characters li strong").length >= 3, null, { timeout: 10000 });
+    return await popup.locator("#run .actions .meta").first().innerText();
+  });
+  await step("the next mission: fresh clones, Ben is clone #1 again, flags cleared", async () => {
+    await popup.locator("#run button", { hasText: "Start the next mission" }).click(); // confirm() is auto-accepted
+    await popup.waitForFunction(() => document.querySelector("#run")?.textContent.includes("Mission 2"), null, { timeout: 10000 });
+    await p3.page.waitForFunction(() => game.actors.some((a) => /^Ben-R-[A-Z]{3}-1$/.test(a.name)), null, { timeout: 10000 });
+    const ben = await status("Ben");
+    if (!ben.includes("clones left 5") || !ben.includes("0★")) throw new Error(`not reset: ${ben}`);
+    return ben;
+  });
   await step("final check: no secret in any Foundry document on either player's client", async () => {
     await noLeak(p3.page, P3_NAME, ["PURGE", "Pyrokinesis"]);
     await noLeak(p2.page, P2_NAME, ["Communists", "Telepathy", `${RUN}-secret`]);

@@ -221,7 +221,7 @@ export interface CreationStep {
 const isId = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 60;
 const textOk = (v: unknown, max: number) => typeof v === "string" && v.trim() !== "" && v.length <= max;
 
-function validTables(t: unknown): t is CreationTables {
+export function validTables(t: unknown): t is CreationTables {
   if (typeof t !== "object" || t === null) return false;
   const x = t as Partial<CreationTables>;
   const skill = (v: unknown) => (SKILLS as readonly unknown[]).includes(v);

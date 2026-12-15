@@ -1,7 +1,10 @@
 import { reachesPlayers, resolveAudience } from "./audience.js";
 import { validateCharacterData } from "./character.js";
 import { applyCombatAction } from "./combat.js";
-import { applyCreationAction } from "./creation.js";
+import { applyCreationAction, MAX_SEATS } from "./creation.js";
+import { randomTeam, validRandomTables } from "./random.js";
+import { RngCursor } from "./rng.js";
+import { applyRunAction } from "./run.js";
 import { applyConsequence, applyRollEffect, type CharacterLog } from "./consequences.js";
 import { rollNodeDice } from "./node.js";
 import { applyRollAction, redactRoll } from "./roll.js";
@@ -137,6 +140,32 @@ export function apply(state: GameState, action: Action): ApplyResult {
       if (action.type === "closeMoxie") ({ state: s, log } = applyRollEffect(s, step.roll));
       const content: ContentEventBody[] = [{ type: "rollUpdated", by: action.by, audience, change: action.type, roll: redactRoll(step.roll) }];
       return emit(s, content, log);
+    }
+    case "setRunPhase":
+    case "setClonesPerMission":
+    case "startNextRun":
+    case "assignMbds": {
+      const step = applyRunAction(state, action);
+      if (typeof step === "string") return fail(step);
+      return emit(step.state, step.content, step.log);
+    }
+    case "createRandomCharacters": {
+      if (action.by.kind !== "gm") return fail("only the GM creates characters");
+      if (action.style !== "draft" && action.style !== "spread") return fail("style must be draft or spread");
+      if (action.owners.length < 1 || action.owners.length > MAX_SEATS) return fail(`make 1–${String(MAX_SEATS)} characters at once`);
+      const owned = action.owners.filter((o): o is string => o !== null);
+      if (new Set(owned).size !== owned.length || !owned.every((o) => typeof o === "string" && o.length > 0 && o.length <= 60)) return fail("each player gets one character");
+      if (!validRandomTables(action.tables)) return fail("invalid random tables");
+      const rng = new RngCursor(state.rng);
+      const team = randomTeam(rng, action.tables, action.owners.map((o) => o ?? undefined), action.style);
+      let s: GameState = { ...state, rng: rng.state };
+      const log: CharacterLog[] = [];
+      for (const data of team) {
+        const id = `c${String(s.nextCharacterId)}`;
+        s = { ...s, characters: { ...s.characters, [id]: { ...data, id, clonesRemaining: state.run.clonesPerMission - 1 } }, nextCharacterId: s.nextCharacterId + 1 };
+        log.push({ characterId: id, name: data.name, reason: "random Troubleshooter" });
+      }
+      return emit(s, [], log);
     }
     case "startCreation":
     case "setCreationDetails":

@@ -20,6 +20,8 @@ export * from "./project.js";
 export * from "./roll.js";
 export * from "./combat.js";
 export * from "./creation.js";
+export * from "./random.js";
+export * from "./run.js";
 export * from "./consequences.js";
 export * from "./wounds.js";
 export { createGameState, migrateState, SCHEMA_VERSION, type GameState, type GateState } from "./state.js";

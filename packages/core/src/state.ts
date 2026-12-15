@@ -1,12 +1,13 @@
 import type { Character, CharacterId } from "./character.js";
 import type { CombatState } from "./combat.js";
 import type { CreationState } from "./creation.js";
+import { FIRST_RUN, type RunState } from "./run.js";
 import type { Accusation, FavourRequest, PowerUse } from "./consequences.js";
 import type { RollSession } from "./roll.js";
 import { seedRng, type RngState } from "./rng.js";
 import type { ContentEventType, Draft, DraftId, EventId } from "./types.js";
 
-export const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
 
 /** All engine state. Plain data: JSON-serialisable, never mutated in place. */
 export interface GameState {
@@ -20,6 +21,8 @@ export interface GameState {
   /** Roll sessions in progress (D17). Finished ones leave state; the log keeps them. */
   readonly rolls: readonly RollSession[];
   readonly nextRollId: number;
+  /** The mission in progress (D22). */
+  readonly run: RunState;
   /** Guided character creation in progress, if any (pp. 20–23). */
   readonly creation?: CreationState;
   /** The fight in progress, if any (p32). */
@@ -54,6 +57,7 @@ export function createGameState(seed: string): GameState {
     rolls: [],
     nextRollId: 1,
     ...PHASE_C_EMPTY,
+    run: FIRST_RUN,
   };
 }
 
@@ -77,5 +81,7 @@ export function migrateState(raw: unknown): GameState | string {
     const rolls = (s.rolls as Record<string, unknown>[]).map((r) => ({ effect: "none", armourAuto: false, bump: 0, ...r }));
     s = { ...s, schemaVersion: 3, rolls, ...PHASE_C_EMPTY };
   }
+  // v3 → v4 (M2 Phase A): the run.
+  if (s.schemaVersion === 3) s = { ...s, schemaVersion: 4, run: FIRST_RUN };
   return s as unknown as GameState;
 }

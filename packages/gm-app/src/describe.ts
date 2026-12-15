@@ -1,4 +1,5 @@
 import {
+  RUN_PHASE_LABELS,
   SKILL_LABELS,
   STAT_LABELS,
   type Audience,
@@ -98,6 +99,18 @@ export function describeEvent(e: GameEvent, characterName: (id: string) => strin
       return `Auto-publish ${e.eventType}: ${e.enabled ? "on" : "off"}`;
     case "characterChanged":
       return e.change === "updated" && e.reason ? `${e.name}: ${e.reason}` : `Character ${e.name} ${e.change}${e.reason ? ` (${e.reason})` : ""}`;
+    case "runUpdated":
+      switch (e.change) {
+        case "phase":
+          return `Mission ${String(e.run.number)}: ${RUN_PHASE_LABELS[e.run.phase]}`;
+        case "started":
+          return `Mission ${String(e.run.number)} begins (${String(e.run.clonesPerMission)} clones each)`;
+        case "options":
+          return `Clones per mission: ${String(e.run.clonesPerMission)}`;
+        case "duties":
+          return "Mandatory Bonus Duties assigned";
+      }
+      return "Mission";
     case "creationUpdated":
       switch (e.change) {
         case "started":

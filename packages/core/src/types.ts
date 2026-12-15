@@ -1,6 +1,8 @@
-import type { CharacterData, CharacterId, Clearance, Skill, Stat, Wound } from "./character.js";
+import type { CharacterData, CharacterId, Clearance, Mbd, Skill, Stat, Wound } from "./character.js";
 import type { CombatChange, CombatState } from "./combat.js";
 import type { CreationTables, DraftPick } from "./creation.js";
+import type { RandomTables } from "./random.js";
+import type { RunPhase, RunState } from "./run.js";
 import type { Accusation, Correction, FavourRequest, PowerUse } from "./consequences.js";
 import type { RollChange, RollEffect, RollId, RollView } from "./roll.js";
 
@@ -93,6 +95,12 @@ export type ContentEvent = EventBase &
         readonly type: "rollUpdated";
         readonly change: RollChange;
         readonly roll: RollView;
+      }
+    | {
+        /** The mission's phase and options (D22). */
+        readonly type: "runUpdated";
+        readonly change: "phase" | "options" | "started" | "duties";
+        readonly run: RunState;
       }
     | {
         /** Character creation. Draft picks are public; details are GM-only and carry no picks. */
@@ -266,6 +274,18 @@ export type Action =
   | (ActionBase & { readonly type: "passMoxie"; readonly rollId: RollId; readonly characterId: CharacterId })
   | (ActionBase & { readonly type: "closeMoxie"; readonly rollId: RollId })
   | (ActionBase & { readonly type: "cancelRoll"; readonly rollId: RollId })
+  // Runs (D22). GM only.
+  | (ActionBase & { readonly type: "setRunPhase"; readonly phase: RunPhase })
+  | (ActionBase & { readonly type: "setClonesPerMission"; readonly clones: number })
+  | (ActionBase & { readonly type: "startNextRun" })
+  | (ActionBase & { readonly type: "assignMbds"; readonly assignments: Readonly<Record<CharacterId, Mbd | null>> })
+  | (ActionBase & {
+      readonly type: "createRandomCharacters";
+      /** One per character: a player, or null for GM-controlled. */
+      readonly owners: readonly (PlayerId | null)[];
+      readonly style: "draft" | "spread";
+      readonly tables: RandomTables;
+    })
   // Guided creation (pp. 20–23). GM starts and finishes; players fill in their own seat.
   | (ActionBase & {
       readonly type: "startCreation";

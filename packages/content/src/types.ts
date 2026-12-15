@@ -97,3 +97,11 @@ export interface CatalogueItem {
   readonly draft?: "ai";
   readonly pages: readonly number[];
 }
+
+/** A button idea for random Troubleshooters (pp. 16, 24): an observable trigger. */
+export interface ButtonIdea {
+  readonly kind: "violence" | "treason";
+  /** Our own words, one short sentence. */
+  readonly text: string;
+  readonly draft: "ai";
+}

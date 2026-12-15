@@ -1,4 +1,4 @@
-import { SKILL_LABELS, type Audience, type GameEvent, type NodeRollResult, type RollChange, type RollView } from "@friend-computer/core";
+import { RUN_PHASE_LABELS, SKILL_LABELS, type Audience, type GameEvent, type NodeRollResult, type RollChange, type RollView } from "@friend-computer/core";
 
 /**
  * Pure helpers that turn engine events into Foundry chat message data.
@@ -134,6 +134,13 @@ export function chatDataFor(
         dismissed: "Dismissed.",
       };
       return card(`<div class="fc-card"><strong>Accusation</strong><span>${head}</span><span>${verdict[event.change]}</span></div>`);
+    }
+    case "runUpdated": {
+      const r = event.run;
+      if (event.change === "phase" || event.change === "started") {
+        return card(`<div class="fc-card"><strong>${escapeHtml(RUN_PHASE_LABELS[r.phase])}</strong><span>Mission ${String(r.number)}</span></div>`);
+      }
+      return undefined;
     }
     case "creationUpdated": {
       const p = event.pick;
