@@ -1,5 +1,6 @@
 import {
   fullName,
+  initiativeOrder,
   SKILL_LABELS,
   SKILLS,
   STAT_LABELS,
@@ -56,6 +57,95 @@ export function promptsFor(view: PlayerView): Prompt[] {
     }
   }
   return prompts;
+}
+
+/** Something in the view waits on this player (a roll step or a priced favour). */
+export function needsPlayer(view: PlayerView): boolean {
+  return promptsFor(view).some((p) => p.kind !== "wait") || view.favours.some((f) => f.phase === "priced");
+}
+
+/**
+ * The rest of the panel: combat, open requests, the player's own actions (accuse, mutant
+ * power, favour) and private messages. All dynamic text escaped.
+ */
+export function extrasHtml(view: PlayerView, feed: readonly string[]): string {
+  const mine = view.characters.filter((c) => view.secrets[c.id] !== undefined);
+  const nameOf = (id: string) => {
+    const c = view.characters.find((x) => x.id === id);
+    return c ? fullName(c) : "Unknown citizen";
+  };
+  const parts: string[] = [];
+
+  const combat = view.combat;
+  if (combat) {
+    const chars = Object.fromEntries(view.characters.map((c) => [c.id, c]));
+    const groups = initiativeOrder(combat, chars)
+      .map((g) => {
+        const who = g.combatantIds
+          .map((id) => {
+            const k = combat.combatants.find((x) => x.id === id);
+            if (!k) return "";
+            const own = k.characterId !== undefined && view.secrets[k.characterId] !== undefined;
+            const label = `${escapeHtml(k.name)}${k.bump > 0 ? ` (+${String(k.bump)})` : ""}`;
+            if (!own) return label;
+            return `${label} <input type="number" name="bump" min="0" max="5" value="${String(k.bump)}" title="Bump: act earlier, −1 NODE per step">
+              <button type="button" data-action="fcBump" data-combatant="${escapeHtml(k.id)}">Bump</button>`;
+          })
+          .join(" · ");
+        return `<li><strong>${escapeHtml(g.label)}</strong>: ${who}</li>`;
+      })
+      .join("");
+    parts.push(`<section class="fc-prompt fc-combat"><header><strong>Combat — round ${String(combat.round)}</strong>${combat.computerFirst ? " · the Computer acts first" : ""}</header><ol>${groups}</ol></section>`);
+  }
+
+  for (const f of view.favours) {
+    const head = `<header><strong>Favour</strong> for ${escapeHtml(nameOf(f.characterId))}: ${escapeHtml(f.request)}</header>`;
+    parts.push(
+      f.phase === "priced"
+        ? `<section class="fc-prompt" data-favour="${String(f.id)}">${head}<p>Price: ${String(f.cost)} Moxie.</p>
+            <div class="fc-row"><button type="button" data-action="fcFavourAccept" data-favour="${String(f.id)}">Pay</button>
+            <button type="button" data-action="fcFavourDecline" data-favour="${String(f.id)}">Decline</button></div></section>`
+        : `<section class="fc-prompt fc-waiting">${head}<p><em>Waiting for the GM to name a price.</em></p></section>`,
+    );
+  }
+  for (const u of view.powerUses) {
+    parts.push(`<section class="fc-prompt fc-waiting"><header><strong>${escapeHtml(u.power)}</strong> on ${escapeHtml(u.target)}</header>
+      <p><em>Note passed (${String(u.moxie)} Moxie). Perform your cover action: ${escapeHtml(u.cover)}</em></p></section>`);
+  }
+  for (const a of view.accusations) {
+    parts.push(`<section class="fc-prompt fc-waiting"><header><strong>Accusation</strong>${a.private ? " (private report)" : ""}</header>
+      <p>${escapeHtml(nameOf(a.accuserId))} accuses ${escapeHtml(nameOf(a.accusedId))}: ${escapeHtml(a.charge)}</p><p><em>The Computer is considering.</em></p></section>`);
+  }
+
+  if (mine.length > 0) {
+    const meOpts = mine.map((c) => [c.id, fullName(c)] as const);
+    const others = view.characters.filter((c) => view.secrets[c.id] === undefined).map((c) => [c.id, fullName(c)] as const);
+    const me = `<label>As <select name="me">${opts(meOpts, meOpts[0]?.[0] ?? "")}</select></label>`;
+    const power = mine.find((c) => view.secrets[c.id]?.mutantPower);
+    parts.push(`<details class="fc-actions"><summary>Accuse a traitor</summary><div class="fc-form">${me}
+      <label>Accused <select name="accused">${opts(others, others[0]?.[0] ?? "")}</select></label>
+      <label>Charge <input type="text" name="charge" maxlength="300"></label>
+      <label>Evidence <input type="text" name="evidence" maxlength="1000" placeholder="Without evidence it may backfire"></label>
+      <label class="fc-inline"><input type="checkbox" name="private"> Report privately to the Computer</label>
+      <button type="button" data-action="fcAccuse">Accuse</button></div></details>`);
+    if (power) {
+      parts.push(`<details class="fc-actions"><summary>Use your mutant power (${escapeHtml(view.secrets[power.id]?.mutantPower ?? "")})</summary><div class="fc-form">
+        <input type="hidden" name="me" value="${escapeHtml(power.id)}">
+        <label>Target <input type="text" name="target" maxlength="200"></label>
+        <label>Moxie (1–5) <input type="number" name="moxie" min="1" max="5" value="1"></label>
+        <label>Cover action (announce it aloud; it always fails) <input type="text" name="cover" maxlength="300"></label>
+        <button type="button" data-action="fcPower">Pass the note</button></div></details>`);
+    }
+    parts.push(`<details class="fc-actions"><summary>Ask for a favour</summary><div class="fc-form">${me}
+      <label>From <select name="source"><option value="serviceGroup">Service group</option><option value="secretSociety">Secret society</option></select></label>
+      <label>Request <input type="text" name="request" maxlength="300"></label>
+      <button type="button" data-action="fcFavour">Ask</button></div></details>`);
+  }
+
+  if (feed.length > 0) {
+    parts.push(`<section class="fc-feed"><header><strong>Private messages</strong></header><ul>${feed.map((l) => `<li>${escapeHtml(l)}</li>`).join("")}</ul></section>`);
+  }
+  return parts.join("");
 }
 
 const opts = (pairs: readonly (readonly [string, string])[], selected: string) =>

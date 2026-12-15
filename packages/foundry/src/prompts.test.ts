@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blankCharacter, publicCharacter, type PlayerView, type RollView } from "@friend-computer/core";
 import { allSecrets, ownershipFor, planActorSync, viewFor } from "./mirror.js";
-import { panelHtml, promptsFor } from "./prompts.js";
+import { extrasHtml, needsPlayer, panelHtml, promptsFor } from "./prompts.js";
 import { chatDataFor, rollStepHtml } from "./render.js";
 import { sheetContext } from "./sheet.js";
 
@@ -19,6 +19,7 @@ const roll = (over: Partial<RollView>): RollView => ({
   spends: [],
   moxieOrder: ["c1", "c2"],
   moxieTurn: 0,
+  effect: "none",
   ...over,
 });
 
@@ -27,6 +28,9 @@ const view = (rolls: RollView[], mine = "c1"): PlayerView => ({
   characters: [publicCharacter({ ...ann, secret }), publicCharacter({ ...ben, secret })],
   secrets: { [mine]: secret },
   rolls,
+  accusations: [],
+  powerUses: [],
+  favours: [],
 });
 
 describe("player prompts", () => {
@@ -110,7 +114,7 @@ describe("actor mirror plan", () => {
   it("sends players their own view, or public data only", () => {
     const m = { characters: pub, views: [view([], "c1")] };
     expect(viewFor(m, "alice")?.secrets).toEqual({ c1: secret });
-    expect(viewFor(m, "carol")).toEqual({ playerId: "carol", characters: pub, secrets: {}, rolls: [] });
+    expect(viewFor(m, "carol")).toEqual({ playerId: "carol", characters: pub, secrets: {}, rolls: [], accusations: [], powerUses: [], favours: [] });
     expect(viewFor(undefined, "alice")).toBeUndefined();
     expect(allSecrets(m)).toEqual({ c1: secret });
   });
@@ -122,5 +126,42 @@ describe("sheet context", () => {
     expect(ctx).toMatchObject({ fullName: "Ann-R-AAA-1", flag: "Loyal", woundPenalty: 0 });
     expect(sheetContext("not json", undefined)).toBeUndefined();
     expect(sheetContext("", undefined)).toBeUndefined();
+  });
+});
+
+describe("Phase C panel", () => {
+  const combat = { round: 2, startIndex: 0, computerFirst: true, computerFirstNext: false, nextCombatantId: 3, combatants: [
+    { id: "k1", characterId: "c1", name: "Ann", bump: 0 },
+    { id: "k2", name: "Bot <x>", clearance: "red" as const, bump: 1 },
+  ] };
+
+  it("shows initiative with a bump control only for my combatant", () => {
+    const html = extrasHtml({ ...view([]), combat }, []);
+    expect(html).toContain("round 2");
+    expect(html).toContain("the Computer acts first");
+    expect(html.match(/data-action="fcBump"/g)).toHaveLength(1);
+    expect(html).toContain('data-combatant="k1"');
+    expect(html).toContain("Bot &lt;x&gt; (+1)");
+  });
+
+  it("asks me to pay for a priced favour, and offers the power form only with a power", () => {
+    const v = { ...view([]), favours: [{ id: 4, characterId: "c1", source: "secretSociety" as const, request: "A laser", phase: "priced" as const, cost: 2 }] };
+    expect(needsPlayer(v)).toBe(true);
+    expect(needsPlayer(view([]))).toBe(false);
+    const html = extrasHtml(v, ["Note from GM: <b>hi</b>"]);
+    expect(html).toContain('data-action="fcFavourAccept"');
+    expect(html).not.toContain("Use your mutant power");
+    expect(html).toContain("&lt;b&gt;hi&lt;/b&gt;");
+    const powered = { ...view([]), secrets: { c1: { ...secret, mutantPower: "Charm" } } };
+    expect(extrasHtml(powered, [])).toContain("Use your mutant power (Charm)");
+  });
+
+  it("cards public combat and accusation events, never private ones", () => {
+    const by = { kind: "gm" } as const;
+    expect(chatDataFor({ id: 1, type: "combatUpdated", by, audience: { kind: "all" }, change: "nextRound", combat }, [], "fc")?.content).toContain("The Computer acts first");
+    expect(chatDataFor({ id: 2, type: "combatUpdated", by, audience: { kind: "all" }, change: "setBump", combat }, [], "fc")).toBeUndefined();
+    const accusation = { id: 1, accuserId: "c1", accusedId: "c2", charge: "<Commie>", private: false, sameClearance: true };
+    expect(chatDataFor({ id: 3, type: "accusationUpdated", by, audience: { kind: "all" }, change: "made", accusation }, [], "fc")?.content).toContain("&lt;Commie&gt;");
+    expect(chatDataFor({ id: 4, type: "accusationUpdated", by, audience: { kind: "players", playerIds: ["alice"] }, change: "made", accusation: { ...accusation, private: true } }, [], "fc")).toBeUndefined();
   });
 });

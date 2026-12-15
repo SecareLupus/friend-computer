@@ -14,9 +14,21 @@ describe("gear lines", () => {
     expect(parseGearLines(gearToLines(items), "g")).toEqual(items);
   });
 
+  it("round-trips attack types, clearance and catalogue refs", () => {
+    const text = "Laser | 1 | weapon:laser | red | #laserPistol\nReflec | 2 | armour:laser,projectile\nBomb | 3 | other | treason";
+    const items = parseGearLines(text, "g");
+    if (typeof items === "string") throw new Error(items);
+    expect(items[0]).toEqual({ id: "g1", name: "Laser", level: 1, kind: "weapon", damageType: "laser", clearance: "red", catalogueId: "laserPistol" });
+    expect(items[1]).toMatchObject({ kind: "armour", protects: ["laser", "projectile"] });
+    expect(items[2]).toMatchObject({ clearance: "treason" });
+    expect(gearToLines(items)).toBe(text);
+    expect(parseGearLines("Spoon | 1 | other:laser", "g")).toContain("attack types");
+    expect(parseGearLines("Gun | 1 | weapon | plaid", "g")).toContain("clearance");
+  });
+
   it.each([
     ["| 1 | weapon", "needs a name"],
-    ["Laser | 11 | weapon", "level"],
+    ["Laser | 21 | weapon", "level"],
     ["Laser | x", "level"],
     ["Laser | 1 | spoon", "kind"],
   ])("rejects %s", (line, message) => {

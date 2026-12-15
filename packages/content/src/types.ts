@@ -1,4 +1,4 @@
-import type { Skill, Stat } from "@friend-computer/core";
+import type { Clearance, Skill, Stat } from "@friend-computer/core";
 
 /**
  * Content record shapes (D18). Records hold game mechanics only: names, which Stat or Skill
@@ -53,3 +53,47 @@ export const SERVICE_GROUP_STAT_BONUS = 1;
 export const SERVICE_GROUP_SKILL_PENALTY = -1;
 export const SECRET_SOCIETY_SKILL_BONUS = 2;
 export const SECRET_SOCIETY_SKILL_PENALTY = -2;
+
+/**
+ * The equipment list's section headings (pp. 38–42): Armour, Coretech Apps, Intel and Counterintel,
+ * Malfeasance Control Devices (restraints), Miscellaneous Gear, Prescriptions (drugs) and Weapons.
+ */
+export const ITEM_CATEGORIES = ["weapon", "armour", "app", "intel", "restraint", "drug", "misc"] as const;
+export type ItemCategory = (typeof ITEM_CATEGORIES)[number];
+
+/**
+ * Attack types armour checks against. The book draws three distinctions (pp. 38, 135): lasers,
+ * graded by clearance colour because reflec stops only lasers of its own colour or lower;
+ * physical (kinetic) attacks such as bullets, knives and truncheons, which kevlar stops; and
+ * other energy attacks, which kevlar explicitly does not stop. "energy" is our label for
+ * non-laser energy weapons (electricity, plasma); the book names no further types.
+ */
+export type DamageType = `laser-${Clearance}` | "physical" | "energy";
+
+/**
+ * A catalogue item (pp. 37–42). Level adds that many dice to the NODE (pp. 29, 37); armour instead
+ * removes one incoming success per Level (pp. 33, 135). Items the book lists as a colour range
+ * ("Red-Violet") are one record per colour, since clearance and laser strength differ per colour.
+ */
+export interface CatalogueItem {
+  readonly id: string;
+  readonly name: string;
+  readonly category: ItemCategory;
+  /** How core treats it in a roll: weapon/other add dice; armour removes incoming successes. */
+  readonly kind: "weapon" | "armour" | "other";
+  /** 0–10, except the Tacnuke Grenade, which the book prints as Lvl 18 (p42). */
+  readonly level: number;
+  /** Lowest clearance allowed to carry it; "treason" = always illegal (p37). No listed item is. */
+  readonly clearance: Clearance | "treason";
+  /** Weapons: the attack type armour checks against. Omitted for grenades that disable rather than wound. */
+  readonly damageType?: DamageType;
+  /** Armour: attack types it stops; omit if it stops everything. */
+  readonly protects?: readonly DamageType[];
+  /** One short mechanical sentence in our own words. */
+  readonly successEffect?: string;
+  /** One short mechanical sentence in our own words. */
+  readonly treasonEffect?: string;
+  /** Set whenever an effect text exists: AI draft, to be rewritten by a human before public release. */
+  readonly draft?: "ai";
+  readonly pages: readonly number[];
+}

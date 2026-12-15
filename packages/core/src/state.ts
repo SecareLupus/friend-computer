@@ -1,9 +1,11 @@
 import type { Character, CharacterId } from "./character.js";
+import type { CombatState } from "./combat.js";
+import type { Accusation, FavourRequest, PowerUse } from "./consequences.js";
 import type { RollSession } from "./roll.js";
 import { seedRng, type RngState } from "./rng.js";
 import type { ContentEventType, Draft, DraftId, EventId } from "./types.js";
 
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 /** All engine state. Plain data: JSON-serialisable, never mutated in place. */
 export interface GameState {
@@ -17,6 +19,16 @@ export interface GameState {
   /** Roll sessions in progress (D17). Finished ones leave state; the log keeps them. */
   readonly rolls: readonly RollSession[];
   readonly nextRollId: number;
+  /** The fight in progress, if any (p32). */
+  readonly combat?: CombatState;
+  /** Open accusations, waiting for the GM (pp. 45–46). */
+  readonly accusations: readonly Accusation[];
+  /** Mutant power uses waiting for the GM to close (pp. 42–43). */
+  readonly powerUses: readonly PowerUse[];
+  /** Favour requests in negotiation (pp. 31, 84, 93). */
+  readonly favours: readonly FavourRequest[];
+  /** Shared counter for accusations, power uses and favours. */
+  readonly nextRequestId: number;
 }
 
 /** Approval gate (D7). */
@@ -38,8 +50,11 @@ export function createGameState(seed: string): GameState {
     nextCharacterId: 1,
     rolls: [],
     nextRollId: 1,
+    ...PHASE_C_EMPTY,
   };
 }
+
+const PHASE_C_EMPTY = { accusations: [], powerUses: [], favours: [], nextRequestId: 1 } as const;
 
 /**
  * Bring saved state from any earlier schema version up to the current one.
@@ -54,5 +69,10 @@ export function migrateState(raw: unknown): GameState | string {
   if (version < 1) return `unknown schema version ${String(version)}`;
   // v1 (M0) → v2 (M1): characters and roll sessions.
   if (version === 1) s = { ...s, schemaVersion: 2, characters: {}, nextCharacterId: 1, rolls: [], nextRollId: 1 };
+  // v2 → v3 (M1 Phase C): combat, accusations, power uses, favours; new roll fields.
+  if (s.schemaVersion === 2) {
+    const rolls = (s.rolls as Record<string, unknown>[]).map((r) => ({ effect: "none", armourAuto: false, bump: 0, ...r }));
+    s = { ...s, schemaVersion: 3, rolls, ...PHASE_C_EMPTY };
+  }
   return s as unknown as GameState;
 }

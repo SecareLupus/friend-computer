@@ -12,6 +12,7 @@ import {
   type Skill,
   type Stat,
 } from "@friend-computer/core";
+import { itemEffects } from "./catalogue.js";
 import { describeTerms } from "./describe.js";
 import { h, options } from "./dom.js";
 
@@ -24,7 +25,7 @@ const GM = { kind: "gm" } as const;
 const statOptions = STATS.map((s): [string, string] => [s, STAT_LABELS[s]]);
 const skillOptions = SKILLS.map((s): [string, string] => [s, SKILL_LABELS[s]]);
 
-/** Prefill for the armour field: the target's best assigned armour. The GM can change it. */
+/** Best armour Level a character wears, ignoring attack types (for display). */
 export function armourOf(c: Character | undefined): number {
   if (!c) return 0;
   return Math.max(0, ...c.gear.filter((g) => g.kind === "armour").map((g) => g.level));
@@ -35,10 +36,11 @@ export function armourOf(c: Character | undefined): number {
 export function requestForm(ctx: RollContext): HTMLFormElement {
   const characters = Object.values(ctx.state.characters);
   const charOptions = characters.map((c): [string, string] => [c.id, fullName(c)]);
-  const armour = h("input", { name: "armour", type: "number", value: 0, min: 0, max: 10 });
+  const armour = h("input", { name: "armour", type: "number", min: 0, max: 10, placeholder: "auto" });
   const target = h("select", { name: "targetId" }, ...options([["", "— none —"], ...charOptions]));
+  const effect = h("select", { name: "effect" }, ...options([["none", "No effect"], ["attack", "Attack: success wounds the target"], ["heal", "Heal: success heals the target"]]));
   target.addEventListener("change", () => {
-    armour.value = String(armourOf(ctx.state.characters[target.value]));
+    if (target.value !== "" && effect.value === "none") effect.value = "attack";
   });
 
   const form = h(
@@ -53,7 +55,9 @@ export function requestForm(ctx: RollContext): HTMLFormElement {
       h("label", {}, "Skill", h("select", { name: "skill" }, ...options(skillOptions, "guns"))),
       h("label", {}, "Difficulty", h("input", { name: "difficulty", type: "number", value: 2, min: 1, max: 10, required: true })),
       h("label", {}, "Target", target),
-      h("label", {}, "Armour vs. this roll", armour),
+      h("label", {}, "…or NPC target", h("input", { name: "targetNpc", maxlength: 80, placeholder: "Scrubot" })),
+      h("label", {}, "Effect", effect),
+      h("label", { title: "Blank: worked out from the target's armour and the weapons declared" }, "Armour (blank = auto)", armour),
       h("label", {}, "± successes", h("input", { name: "successModifier", type: "number", value: 0, min: -10, max: 10 })),
       h("label", {}, "Situational NODE penalty", h("input", { name: "situational", type: "number", value: 0, min: 0, max: 10 })),
     ),
@@ -66,6 +70,8 @@ export function requestForm(ctx: RollContext): HTMLFormElement {
     const f = new FormData(form);
     const str = (k: string) => String(f.get(k) ?? "");
     const targetId = str("targetId");
+    const targetNpc = str("targetNpc").trim();
+    const armourText = str("armour").trim();
     void ctx.submit({
       type: "requestRoll",
       by: GM,
@@ -76,7 +82,9 @@ export function requestForm(ctx: RollContext): HTMLFormElement {
       secret: f.get("secret") !== null,
       difficultyHidden: f.get("difficultyHidden") !== null,
       difficulty: Number(str("difficulty")),
-      armour: Number(str("armour")),
+      effect: str("effect") as "none" | "attack" | "heal",
+      ...(armourText !== "" && { armour: Number(armourText) }),
+      ...(targetNpc !== "" && { targetNpc }),
       successModifier: Number(str("successModifier")),
       situational: Number(str("situational")),
       ...(targetId !== "" && { targetId }),
@@ -105,7 +113,10 @@ function rollCard(ctx: RollContext, r: RollSession): HTMLElement {
     "div",
     { class: "meta" },
     `${describeTerms(r.terms)} · DIFF ${String(r.difficulty)}${r.difficultyHidden ? " (hidden)" : ""}`,
-    r.targetId ? ` · target ${name(r.targetId)}, armour ${String(r.armour)}` : "",
+    r.effect !== "none" ? ` · ${r.effect}` : "",
+    r.targetId ? ` · target ${name(r.targetId)}, armour ${!r.armourAuto ? String(r.armour) : r.dice ? `${String(r.armour)} (from gear)` : "auto"}` : "",
+    r.targetNpc ? ` · target ${r.targetNpc} (NPC), armour ${String(r.armour)}` : "",
+    r.bump !== 0 ? ` · bump −${String(r.bump)} NODE` : "",
     r.successModifier !== 0 ? ` · ${r.successModifier > 0 ? "+" : ""}${String(r.successModifier)} successes` : "",
     r.situational !== 0 ? ` · −${String(r.situational)} NODE situational` : "",
   );
@@ -159,14 +170,14 @@ function rollCard(ctx: RollContext, r: RollSession): HTMLElement {
       break;
     }
     case "awaitingOutcome":
-      body.push(diceLine(r), h("p", {}, "Secret roll. Tell the player what their character believes happened:"));
+      body.push(diceLine(r), ...effectLines(roller, r), h("p", {}, "Secret roll. Tell the player what their character believes happened:"));
       buttons.push(
         btn("They think it worked", { type: "tellOutcome", by: GM, rollId: r.id, outcome: "success" }),
         btn("They think it failed", { type: "tellOutcome", by: GM, rollId: r.id, outcome: "failure" }),
       );
       break;
     case "moxie": {
-      body.push(diceLine(r));
+      body.push(diceLine(r), ...effectLines(roller, r));
       if (r.perceived) body.push(h("p", { class: "meta" }, `Player was told: ${r.perceived}`));
       const turn = r.moxieOrder[r.moxieTurn];
       body.push(h("p", {}, turn ? `Moxie: ${name(turn)}'s turn.` : "Moxie: open to anyone."));
@@ -190,6 +201,25 @@ function rollCard(ctx: RollContext, r: RollSession): HTMLElement {
   );
 }
 
+/**
+ * Declared items' effects (pp. 29, 37), for the GM to apply: the Success effect if the roll
+ * meets the DIFF, the Treason effect if it fails. The current outcome is highlighted.
+ */
+function effectLines(roller: Character | undefined, r: RollSession): HTMLElement[] {
+  if (!roller) return [];
+  const declared = [...roller.gear, ...roller.secret.treasonousGear].filter((g) => r.gearIds.includes(g.id));
+  const ok = r.outcome?.succeeded;
+  return itemEffects(declared).map((e) =>
+    h(
+      "div",
+      { class: "meta item-effect" },
+      `${e.name}: `,
+      e.success ? h("span", { class: ok === true ? "live" : "" }, `S: ${e.success} `) : "",
+      e.treason ? h("span", { class: ok === false ? "live" : "" }, `T: ${e.treason}`) : "",
+    ),
+  );
+}
+
 function diceLine(r: RollSession): HTMLElement {
   const d = r.dice;
   if (!d) return h("div", {});
@@ -206,4 +236,18 @@ function diceLine(r: RollSession): HTMLElement {
     o ? ` → ${String(o.net)} net (${o.succeeded ? "success" : "failure"}, margin ${o.margin >= 0 ? "+" : ""}${String(o.margin)})` : "",
     d.computerAttention ? h("span", { class: "attention" }, " ⚠ Computer attention") : "",
   );
+}
+
+/** Fill the request form for a character and action (e.g. a mutant power's cover action). */
+export function prefillRequest(form: HTMLFormElement | null, characterId: string, action: string): void {
+  if (!form) return;
+  const set = (name: string, value: string) => {
+    const el = form.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${name}"]`);
+    if (el) el.value = value;
+  };
+  set("characterId", characterId);
+  set("action", action);
+  set("targetId", "");
+  set("effect", "none");
+  form.querySelector<HTMLInputElement>('[name="action"]')?.focus();
 }

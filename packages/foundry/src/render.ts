@@ -95,50 +95,89 @@ export function rollStepHtml(change: RollChange, roll: RollView, who: string): s
   }
 }
 
-/** Chat message data for a deliverable event, or undefined for events chat doesn't show. */
+/**
+ * Chat message data for a public event, or undefined. Foundry sends every ChatMessage to
+ * every client (whispers are only hidden in the UI), so restricted events never become
+ * ChatMessages: they go to their recipients by User#query (see `privateLine`).
+ */
 export function chatDataFor(
   event: GameEvent,
   users: readonly UserInfo[],
   systemId: string,
   characterName: (id: string) => string = () => "A Troubleshooter",
 ): Record<string, unknown> | undefined {
+  if (event.audience.kind !== "all") return undefined;
   const nameOf = (id: string) => users.find((u) => u.id === id)?.name ?? "Unknown citizen";
+  const card = (content: string | undefined, alias = "Friend Computer") =>
+    content === undefined ? undefined : { content, whisper: [], speaker: { alias }, flags: { [systemId]: { eventId: event.id } } };
   switch (event.type) {
-    case "rollUpdated": {
-      // Foundry sends whispered ChatMessages to every client and only hides them, so a
-      // restricted roll step must never become a ChatMessage. The roller sees it in the
-      // roll panel, which is fed by their private view (User#query, D17).
-      if (event.audience.kind !== "all") return undefined;
-      const content = rollStepHtml(event.change, event.roll, characterName(event.roll.characterId));
-      if (content === undefined) return undefined;
-      return {
-        content,
-        whisper: whisperFor(event.audience, users),
-        speaker: { alias: "Friend Computer" },
-        flags: { [systemId]: { eventId: event.id } },
-      };
-    }
-    case "characterChanged":
-      return undefined; // shown through the mirror
+    case "rollUpdated":
+      return card(rollStepHtml(event.change, event.roll, characterName(event.roll.characterId)));
     case "nodeRolled":
-      return {
-        content: rollCardHtml(event.result, event.label),
-        whisper: whisperFor(event.audience, users),
-        speaker: { alias: event.by.kind === "gm" ? "Friend Computer" : nameOf(event.by.playerId) },
-        flags: { [systemId]: { eventId: event.id } },
-      };
-    case "noteSent": {
-      const from = event.by.kind === "gm" ? "Friend Computer" : nameOf(event.by.playerId);
-      return {
-        content: noteHtml(from, event.to.map(nameOf), event.text),
-        whisper: whisperFor(event.audience, users),
-        speaker: { alias: from },
-        flags: { [systemId]: { eventId: event.id, ooc: event.by.kind === "player" } },
-      };
+      return card(rollCardHtml(event.result, event.label), event.by.kind === "gm" ? "Friend Computer" : nameOf(event.by.playerId));
+    case "noteSent":
+      return undefined; // always addressed to someone: delivered privately
+    case "combatUpdated": {
+      const c = event.combat;
+      if (event.change === "endCombat") return card(`<div class="fc-card"><strong>Combat over.</strong></div>`);
+      if (!c || (event.change !== "startCombat" && event.change !== "nextRound")) return undefined;
+      const first = c.computerFirst ? `<span class="fc-attention">The Computer acts first.</span>` : "";
+      return card(`<div class="fc-card"><strong>${event.change === "startCombat" ? "Combat!" : "Next round"}</strong><span>Round ${String(c.round)}</span>${first}</div>`);
     }
+    case "accusationUpdated": {
+      const a = event.accusation;
+      const head = `${escapeHtml(characterName(a.accuserId))} accuses ${escapeHtml(characterName(a.accusedId))}: ${escapeHtml(a.charge)}`;
+      const verdict: Record<typeof event.change, string> = {
+        made: a.evidence ? `Evidence: ${escapeHtml(a.evidence)}` : "No evidence offered.",
+        upheld: "The Computer agrees. Treason Star awarded.",
+        backfired: "The Computer is not convinced. The star goes to the accuser.",
+        dismissed: "Dismissed.",
+      };
+      return card(`<div class="fc-card"><strong>Accusation</strong><span>${head}</span><span>${verdict[event.change]}</span></div>`);
+    }
+    case "powerUpdated":
+    case "favourUpdated":
+    case "characterChanged":
     case "draftCreated":
     case "draftDiscarded":
     case "autoPublishChanged":
-      return undefined; // GM-app only (adapter contract rule 9)
+      return undefined;
+  }
+}
+
+/** A line for a player's private feed, for restricted events that reach players. */
+export function privateLine(event: GameEvent, characterName: (id: string) => string, userName: (id: string) => string): string | undefined {
+  if (event.audience.kind === "gm" || event.audience.kind === "all") return undefined;
+  switch (event.type) {
+    case "noteSent": {
+      const from = event.by.kind === "gm" ? "Friend Computer" : userName(event.by.playerId);
+      return `Note from ${from} to ${event.to.map(userName).join(", ")}: ${event.text}`;
+    }
+    case "nodeRolled":
+      return `${event.label ? `${event.label}: ` : ""}NODE ${String(event.result.node)} → ${String(event.result.successes)} success${event.result.successes === 1 ? "" : "es"}`;
+    case "accusationUpdated":
+      return `Your private report on ${characterName(event.accusation.accusedId)}: ${event.change}`;
+    case "powerUpdated":
+      return event.change === "used"
+        ? `Power note passed: ${event.use.power} on ${event.use.target} (${String(event.use.moxie)} Moxie). Now perform your cover action: ${event.use.cover}`
+        : `Your ${event.use.power}: ${event.note ?? "the GM has resolved it."}`;
+    case "favourUpdated": {
+      const f = event.favour;
+      switch (event.change) {
+        case "requested":
+          return `Favour asked: ${f.request}`;
+        case "priced":
+          return `Favour priced at ${String(f.cost)} Moxie: accept or decline in your panel.`;
+        case "accepted":
+          return `Favour granted: ${f.request}`;
+        case "declined":
+          return `Favour declined: ${f.request}`;
+        case "refused":
+          return `Favour refused${event.reason ? `: ${event.reason}` : ""}.`;
+      }
+      return undefined;
+    }
+    default:
+      return undefined; // roll steps arrive through the private view
   }
 }

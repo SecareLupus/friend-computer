@@ -10,6 +10,15 @@ import { allSecrets, planActorSync, viewFor, type ActorState } from "./mirror.js
  */
 export const VIEW_QUERY = `${SYSTEM_ID}.view`;
 export const REQUEST_VIEW_QUERY = `${SYSTEM_ID}.requestView`;
+/** A restricted event's text, sent only to its recipients (whispers are not private). */
+export const PRIVATE_QUERY = `${SYSTEM_ID}.private`;
+const FEED_MAX = 50;
+const feed: string[] = [];
+
+/** This player's private messages this session, newest first. In memory only. */
+export function privateFeed(): readonly string[] {
+  return feed;
+}
 
 let mirror: Mirror | undefined;
 let myView: PlayerView | undefined;
@@ -26,7 +35,8 @@ function changed(): void {
 export function currentView(): PlayerView | undefined {
   if (!game.user.isGM) return myView;
   if (!mirror) return undefined;
-  return { playerId: game.user.id, characters: mirror.characters, secrets: allSecrets(mirror), rolls: [] };
+  const combat = mirror.views[0]?.combat;
+  return { playerId: game.user.id, characters: mirror.characters, secrets: allSecrets(mirror), rolls: [], accusations: [], powerUses: [], favours: [], ...(combat !== undefined && { combat }) };
 }
 
 // --- GM side ---------------------------------------------------------------------------------
@@ -114,4 +124,33 @@ export async function requestView(): Promise<void> {
   } catch {
     // GM app not open yet; the view arrives when it connects.
   }
+}
+
+// --- Private messages ------------------------------------------------------------------------
+
+/** GM side: send a line to each recipient's own client. Offline players miss it. */
+export async function sendPrivate(playerIds: readonly string[], line: string): Promise<void> {
+  await Promise.all(
+    playerIds.map(async (id) => {
+      const u = game.users.get(id);
+      if (!u?.active || u.isGM) return;
+      try {
+        await u.query(PRIVATE_QUERY, { line }, { timeout: 5000 });
+      } catch (error) {
+        console.warn(`friend-computer | could not deliver a private message to ${u.name}`, error);
+      }
+    }),
+  );
+}
+
+/** Player side: accept private lines only from a GM. */
+export function handlePrivate(data: unknown, context: QueryContext): boolean {
+  if (game.user.isGM || !context.user.isGM) return false;
+  const line = typeof data === "object" && data !== null ? (data as { line?: unknown }).line : undefined;
+  if (typeof line !== "string") return false;
+  feed.unshift(line.slice(0, 2000));
+  feed.length = Math.min(feed.length, FEED_MAX);
+  ui.notifications.info(line.length > 120 ? `${line.slice(0, 117)}…` : line);
+  changed();
+  return true;
 }

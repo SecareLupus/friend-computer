@@ -100,6 +100,14 @@ export interface GearItem {
   readonly level: number;
   /** Armour removes successes from incoming hits instead of adding dice (p33). */
   readonly kind: "weapon" | "armour" | "other";
+  /** Catalogue entry this item came from (content package), for effect text. */
+  readonly catalogueId?: string;
+  /** Weapons: the attack type armour is checked against. */
+  readonly damageType?: string;
+  /** Armour: attack types it stops. Absent means it stops everything. */
+  readonly protects?: readonly string[];
+  /** Lowest clearance allowed to carry it; "treason" = always illegal (pp. 17, 37). */
+  readonly clearance?: Clearance | "treason";
 }
 
 /** The naughty side (p17). Only the owning player and the GM ever see it (D5). */
@@ -137,6 +145,10 @@ export interface Character {
   /** Assigned equipment: legal, public. */
   readonly gear: readonly GearItem[];
   readonly secret: SecretSide;
+  /** Losing It (pp. 30–31): the button the GM picked. Ends on death or at 1+ Moxie (D20). */
+  readonly losingIt?: string;
+  /** Coretech throttling corrections (p46): acts this many clearance groups lower. */
+  readonly throttled?: number;
 }
 
 /** Everything except identity; what `createCharacter` and `updateCharacter` carry. */
@@ -150,6 +162,20 @@ export function fullName(c: Pick<Character, "name" | "clearance" | "sector" | "c
 
 export function flagName(treasonStars: number): string {
   return FLAGS[treasonStars] ?? "Unknown";
+}
+
+export function clearanceIndex(c: Clearance): number {
+  return CLEARANCES.indexOf(c);
+}
+
+/**
+ * Whether carrying an item is treason (pp. 17, 37): "treason" items always are; others when
+ * above the carrier's clearance, unless the item was assigned (public gear).
+ */
+export function isIllegal(item: GearItem, carrier: Pick<Character, "clearance">, assigned: boolean): boolean {
+  if (item.clearance === "treason") return true;
+  if (assigned || item.clearance === undefined) return false;
+  return clearanceIndex(item.clearance) > clearanceIndex(carrier.clearance);
 }
 
 /** NODE penalty from wounds. D20: only the worst checked wound counts. */
@@ -196,7 +222,7 @@ export function validateCharacterData(input: unknown): CharacterData | string {
   const c = input;
   const known = new Set([
     "owner", "name", "clearance", "sector", "cloneNumber", "clonesRemaining", "mbd", "stats", "skills", "moxie",
-    "wounds", "treasonStars", "xp", "buttons", "missionObjective", "gear", "secret",
+    "wounds", "treasonStars", "xp", "buttons", "missionObjective", "gear", "secret", "losingIt", "throttled",
   ]);
   const unknown = Object.keys(c).find((k) => !known.has(k));
   if (unknown !== undefined) return `unknown character field: ${unknown}`;
@@ -223,6 +249,8 @@ export function validateCharacterData(input: unknown): CharacterData | string {
     return "buttons must have violence and treason lists";
   }
   if (c.missionObjective !== undefined && !isText(c.missionObjective, MAX_TEXT)) return "missionObjective too long";
+  if (c.losingIt !== undefined && (!isText(c.losingIt, MAX_TEXT) || c.losingIt.trim() === "")) return "losingIt must name a button";
+  if (c.throttled !== undefined && !isInt(c.throttled, 0, CLEARANCES.length)) return "throttled must be a small non-negative integer";
   const gear = gearList(c.gear, "gear");
   if (typeof gear === "string") return gear;
   if (!isRecord(c.secret)) return "secret must be an object";
@@ -252,13 +280,26 @@ function gearList(v: unknown, what: string): string | undefined {
   const ids = new Set<string>();
   for (const g of v) {
     if (!isRecord(g) || !isText(g.id, 40) || !isText(g.name, 80) || g.name.trim() === "") return `${what}: each item needs an id and a name`;
-    if (!isInt(g.level, 0, 10)) return `${what}: level must be an integer in [0, 10]`;
+    // 20, not 10: the Tacnuke Grenade is printed as Lvl 18 (p42).
+    if (!isInt(g.level, 0, 20)) return `${what}: level must be an integer in [0, 20]`;
     if (g.kind !== "weapon" && g.kind !== "armour" && g.kind !== "other") return `${what}: kind must be weapon, armour or other`;
+    if (g.catalogueId !== undefined && !isText(g.catalogueId, 60)) return `${what}: bad catalogueId`;
+    if (g.damageType !== undefined && (!isText(g.damageType, 30) || g.damageType === "")) return `${what}: bad damageType`;
+    if (g.protects !== undefined && !(Array.isArray(g.protects) && g.protects.length <= 10 && g.protects.every((t) => isText(t, 30) && t !== ""))) {
+      return `${what}: protects must be a list of attack types`;
+    }
+    if (g.clearance !== undefined && g.clearance !== "treason" && !(CLEARANCES as readonly unknown[]).includes(g.clearance)) {
+      return `${what}: bad clearance`;
+    }
+    const extra = Object.keys(g).find((k) => !GEAR_KEYS.has(k));
+    if (extra !== undefined) return `${what}: unknown item field ${extra}`;
     if (ids.has(g.id)) return `${what}: duplicate item id ${g.id}`;
     ids.add(g.id);
   }
   return undefined;
 }
+
+const GEAR_KEYS = new Set(["id", "name", "level", "kind", "catalogueId", "damageType", "protects", "clearance"]);
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);

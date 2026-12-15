@@ -3,17 +3,20 @@ import { GmBridge } from "./bridge.js";
 import { DEFAULT_GM_APP_URL, SUBMIT_QUERY, SYSTEM_ID } from "./constants.js";
 import { createTroubleshooterModel } from "./data-model.js";
 import { createRollPanel, refreshPanel } from "./panel.js";
-import { chatDataFor } from "./render.js";
+import { chatDataFor, privateLine } from "./render.js";
 import { createTroubleshooterSheet } from "./sheet.js";
 import { handleSubmitQuery, submitAction, type UnstampedAction } from "./submit.js";
 import {
   currentView,
+  handlePrivate,
   handleRequestView,
   handleView,
+  PRIVATE_QUERY,
   onViewChange,
   receiveMirror,
   REQUEST_VIEW_QUERY,
   requestView,
+  sendPrivate,
   VIEW_QUERY,
 } from "./views.js";
 
@@ -33,11 +36,15 @@ function characterName(id: string): string {
   return c ? fullName(c) : "A Troubleshooter";
 }
 
+/** Public events go to chat; restricted ones only to their recipients (GM sees all in the console). */
 async function deliver(events: readonly GameEvent[]): Promise<void> {
   const known = users();
+  const userName = (id: string) => known.find((u) => u.id === id)?.name ?? "Unknown citizen";
   for (const event of events) {
     const data = chatDataFor(event, known, SYSTEM_ID, characterName);
     if (data) await ChatMessage.create(data);
+    const line = privateLine(event, characterName, userName);
+    if (line !== undefined && event.audience.kind === "players") await sendPrivate(event.audience.playerIds, line);
   }
 }
 
@@ -94,6 +101,7 @@ Hooks.once("init", () => {
   CONFIG.queries[SUBMIT_QUERY] = handleSubmitQuery(bridge, () => t("Offline"));
   CONFIG.queries[VIEW_QUERY] = handleView;
   CONFIG.queries[REQUEST_VIEW_QUERY] = handleRequestView;
+  CONFIG.queries[PRIVATE_QUERY] = handlePrivate;
 
   foundry.documents.collections.Actors.registerSheet(SYSTEM_ID, createTroubleshooterSheet({ submit, openConsole, openPanel }), {
     types: ["troubleshooter"],
@@ -117,13 +125,3 @@ Hooks.once("ready", () => {
 
 // Keep the GM app's user list current.
 Hooks.on("userConnected", () => bridge.sendUsers());
-
-// D6: the GM's copy of a player-to-player note is labelled OOC.
-Hooks.on("renderChatMessageHTML", (message: FoundryChatMessage, html: HTMLElement) => {
-  if (!game.user.isGM || message.getFlag(SYSTEM_ID, "ooc") !== true) return;
-  if (message.whisper.includes(game.user.id)) return;
-  const badge = document.createElement("div");
-  badge.className = "fc-ooc";
-  badge.textContent = t("OOC");
-  html.querySelector(".message-content")?.prepend(badge);
-});

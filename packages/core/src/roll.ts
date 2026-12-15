@@ -9,6 +9,7 @@ import {
   type Stat,
 } from "./character.js";
 import { MAX_NODE } from "./node.js";
+import { armourAgainst } from "./wounds.js";
 import { RngCursor } from "./rng.js";
 import type { GameState } from "./state.js";
 import type { Action, Issuer } from "./types.js";
@@ -26,6 +27,8 @@ import type { Action, Issuer } from "./types.js";
  */
 
 export type RollId = number;
+/** attack: success wounds the target (p34). heal: success heals the target (pp. 34, 40). */
+export type RollEffect = "none" | "attack" | "heal";
 export type RollPhase = "requested" | "countered" | "agreed" | "awaitingOutcome" | "moxie" | "resolved" | "cancelled";
 
 export interface RollTerms {
@@ -84,8 +87,16 @@ export interface RollSession {
   readonly difficultyHidden: boolean;
   /** Troubleshooter on the receiving end (attack), for Moxie order (D20). */
   readonly targetId?: CharacterId;
+  /** A non-character target (an NPC), by name. No Moxie, no automatic damage. */
+  readonly targetNpc?: string;
+  /** What success does to the target when the roll resolves (Phase C). */
+  readonly effect: RollEffect;
   /** Armour Level declared against this roll (removes successes, D20). */
   readonly armour: number;
+  /** Armour is worked out from the target's gear when the attacker declares weapons. */
+  readonly armourAuto: boolean;
+  /** Initiative bump taken this round (p32): −1 NODE per clearance step. */
+  readonly bump: number;
   /** Declared +/- successes (D20 step 2). */
   readonly successModifier: number;
   /** Situational NODE penalty (D20: allowed on any roll). */
@@ -111,6 +122,8 @@ export interface RollView {
   readonly counter?: RollCounter;
   readonly difficulty?: number;
   readonly targetId?: CharacterId;
+  readonly targetNpc?: string;
+  readonly effect: RollEffect;
   readonly phase: RollPhase;
   readonly dice?: RolledDice;
   readonly perceived?: "success" | "failure";
@@ -178,6 +191,8 @@ export function redactRoll(roll: RollSession): RollView {
     spends: roll.spends,
     moxieOrder: roll.moxieOrder,
     moxieTurn: roll.moxieTurn,
+    effect: roll.effect,
+    ...(roll.targetNpc !== undefined && { targetNpc: roll.targetNpc }),
     ...(roll.counter !== undefined && { counter: roll.counter }),
     ...(!roll.difficultyHidden && { difficulty: roll.difficulty }),
     ...(roll.targetId !== undefined && { targetId: roll.targetId }),
@@ -261,7 +276,7 @@ export function applyRollAction(state: GameState, action: RollAction): RollStep 
         ...(action.terms !== undefined && { terms: action.terms }),
         ...(action.difficulty !== undefined && { difficulty: action.difficulty }),
         ...(action.difficultyHidden !== undefined && { difficultyHidden: action.difficultyHidden }),
-        ...(action.armour !== undefined && { armour: action.armour }),
+        ...(action.armour !== undefined && { armour: action.armour, armourAuto: false }),
         ...(action.successModifier !== undefined && { successModifier: action.successModifier }),
         ...(action.situational !== undefined && { situational: action.situational }),
       });
@@ -279,7 +294,9 @@ export function applyRollAction(state: GameState, action: RollAction): RollStep 
         if (item.kind === "armour") return `${item.name} is armour; it protects, it adds no dice`;
         gear.push(item);
       }
-      const node = rollNode(character, roll.terms, gear, roll.situational);
+      const node = rollNode(character, roll.terms, gear, roll.situational + roll.bump);
+      const target = roll.targetId !== undefined ? state.characters[roll.targetId] : undefined;
+      const armour = roll.armourAuto && target ? armourAgainst(target.gear, gear.filter((g) => g.kind === "weapon")) : roll.armour;
       if (Math.abs(node) > MAX_NODE) return `NODE ${String(node)} is out of range`;
       const rng = new RngCursor(state.rng);
       const faces = [...Array.from({ length: Math.abs(node) }, () => rng.die(6)), rng.die(6)];
@@ -292,11 +309,12 @@ export function applyRollAction(state: GameState, action: RollAction): RollStep 
         attentionThreshold,
         computerAttention: (faces.at(-1) ?? 0) >= attentionThreshold,
       };
+      const armoured = { ...roll, armour };
       const next: RollSession = {
-        ...roll,
+        ...armoured,
         gearIds: ids,
         dice,
-        outcome: outcomeOf(roll, dice),
+        outcome: outcomeOf(armoured, dice),
         phase: roll.terms.secret ? "awaitingOutcome" : "moxie",
       };
       return update({ ...state, rng: rng.state }, next);
@@ -356,9 +374,17 @@ function requestRoll(state: GameState, action: Extract<RollAction, { type: "requ
   let targetId: CharacterId | undefined;
   if (action.targetId !== undefined) {
     if (!state.characters[action.targetId]) return `no character ${action.targetId}`;
-    if (action.targetId === character.id) return "a character cannot target themself";
+    if (action.targetId === character.id && action.effect !== "heal") return "a character cannot target themself";
     targetId = action.targetId;
   }
+  const targetNpc = action.targetNpc?.trim();
+  if (targetNpc !== undefined && (targetNpc === "" || targetNpc.length > 80)) return "NPC target must be 1–80 characters";
+  if (targetNpc !== undefined && targetId !== undefined) return "target a character or an NPC, not both";
+  const effect = action.effect ?? "none";
+  if (effect !== "none" && effect !== "attack" && effect !== "heal") return "invalid effect";
+  if (effect === "heal" && targetId === undefined) return "a heal needs a character to heal";
+  if (effect === "attack" && targetId === undefined && targetNpc === undefined) return "an attack needs a target";
+  const combatant = state.combat?.combatants.find((x) => x.characterId === character.id);
   const roll: RollSession = {
     id: state.nextRollId,
     characterId: character.id,
@@ -367,13 +393,17 @@ function requestRoll(state: GameState, action: Extract<RollAction, { type: "requ
     difficulty: action.difficulty,
     difficultyHidden: action.difficultyHidden ?? false,
     ...(targetId !== undefined && { targetId }),
+    ...(targetNpc !== undefined && { targetNpc }),
+    effect,
     armour: action.armour ?? 0,
+    armourAuto: action.armour === undefined && effect === "attack" && targetId !== undefined,
+    bump: combatant?.bump ?? 0,
     successModifier: action.successModifier ?? 0,
     situational: action.situational ?? 0,
     phase: "requested",
     gearIds: [],
     spends: [],
-    moxieOrder: targetId !== undefined ? [character.id, targetId] : [character.id],
+    moxieOrder: targetId !== undefined && targetId !== character.id ? [character.id, targetId] : [character.id],
     moxieTurn: 0,
   };
   return { state: { ...state, rolls: [...state.rolls, roll], nextRollId: roll.id + 1 }, roll };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameEvent } from "@friend-computer/core";
-import { chatDataFor, escapeHtml, whisperFor, type UserInfo } from "./render.js";
+import { chatDataFor, privateLine, escapeHtml, whisperFor, type UserInfo } from "./render.js";
 
 const users: UserInfo[] = [
   { id: "gm1", name: "GM", isGM: true },
@@ -37,16 +37,17 @@ describe("chatDataFor", () => {
     expect(data.speaker).toEqual({ alias: "Alice" });
   });
 
-  it("flags player notes as OOC and escapes names and text", () => {
+  it("never puts a restricted event in chat; recipients get a private line instead", () => {
     const note: GameEvent = {
       id: 2, type: "noteSent", by, to: ["p2"], text: "<img onerror=x>",
       audience: { kind: "players", playerIds: ["p2", "p1"] },
     };
-    const data = chatDataFor(note, users, "fc")!;
-    expect(data.whisper).toEqual(["p2", "p1"]);
-    expect(data.flags).toEqual({ fc: { eventId: 2, ooc: true } });
-    expect(data.content).not.toContain("<img");
-    expect(data.content).not.toContain("<script>");
+    expect(chatDataFor(note, users, "fc")).toBeUndefined();
+    const name = (id: string) => users.find((u) => u.id === id)?.name ?? "?";
+    expect(privateLine(note, () => "x", name)).toBe("Note from Alice to Bob <script>: <img onerror=x>"); // panel escapes on render
+    const gmOnly: GameEvent = { id: 3, type: "nodeRolled", by: { kind: "gm" }, audience: { kind: "gm" }, result: { node: 1, dice: [5], computerDie: 1, treasonStars: 0, successes: 1, attentionThreshold: 6, computerAttention: false } };
+    expect(chatDataFor(gmOnly, users, "fc")).toBeUndefined();
+    expect(privateLine(gmOnly, () => "x", name)).toBeUndefined();
   });
 
   it("does not render gate events", () => {

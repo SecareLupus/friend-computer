@@ -1,4 +1,6 @@
 import type { Character, CharacterId, SecretSide } from "./character.js";
+import type { CombatState } from "./combat.js";
+import type { Accusation, FavourRequest, PowerUse } from "./consequences.js";
 import { redactRoll, type RollView } from "./roll.js";
 import type { GameState } from "./state.js";
 import type { PlayerId } from "./types.js";
@@ -19,6 +21,13 @@ export interface PlayerView {
   readonly secrets: Readonly<Record<CharacterId, SecretSide>>;
   /** Open rolls, plus this player's own secret rolls; all redacted. */
   readonly rolls: readonly RollView[];
+  /** Public. */
+  readonly combat?: CombatState;
+  /** Public accusations, plus private ones this player made. */
+  readonly accusations: readonly Accusation[];
+  /** This player's own open power uses and favour requests. */
+  readonly powerUses: readonly PowerUse[];
+  readonly favours: readonly FavourRequest[];
 }
 
 /** What a VTT's GM client needs to keep its mirror current. */
@@ -46,6 +55,10 @@ export function projectForPlayer(state: GameState, playerId: PlayerId): PlayerVi
     characters: projectPublic(state),
     secrets: Object.fromEntries(owned.map((c) => [c.id, c.secret])),
     rolls: state.rolls.filter((r) => !r.terms.secret || ownedIds.has(r.characterId)).map(redactRoll),
+    ...(state.combat !== undefined && { combat: state.combat }),
+    accusations: state.accusations.filter((a) => !a.private || ownedIds.has(a.accuserId)),
+    powerUses: state.powerUses.filter((u) => ownedIds.has(u.characterId)),
+    favours: state.favours.filter((f) => ownedIds.has(f.characterId)),
   };
 }
 

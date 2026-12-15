@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MUTANT_POWERS, SECRET_SOCIETIES, SERVICE_GROUPS, validateContent } from "./index.js";
+import { ITEMS, MUTANT_POWERS, SECRET_SOCIETIES, SERVICE_GROUPS, catalogueItem, validateContent } from "./index.js";
 
 const byId = <T extends { id: string }>(rows: readonly T[], id: string): T => rows.find((r) => r.id === id)!;
 
@@ -20,6 +20,7 @@ describe("content validation", () => {
       serviceGroups: [first, { ...first, minusSkills: ["science", "notASkill" as "science"] }],
       secretSocieties: SECRET_SOCIETIES,
       mutantPowers: MUTANT_POWERS,
+      items: ITEMS,
     });
     expect(problems).toContain("serviceGroups: duplicate id armedForces");
     expect(problems).toContain("serviceGroups.armedForces: unknown Skill notASkill");
@@ -78,5 +79,77 @@ describe("mutant powers (pp. 23, 44–45)", () => {
 
   it("marks every summary as an AI draft", () => {
     expect(MUTANT_POWERS.every((m) => m.draft === "ai")).toBe(true);
+  });
+});
+
+describe("equipment catalogue (pp. 38–42)", () => {
+  it("covers every category", () => {
+    const tally: Record<string, number> = {};
+    for (const i of ITEMS) tally[i.category] = (tally[i.category] ?? 0) + 1;
+    expect(tally).toEqual({ armour: 11, app: 4, intel: 6, restraint: 5, misc: 3, drug: 5, weapon: 24 });
+  });
+
+  it("includes the starting gear (p21)", () => {
+    // p41: Lvl 0, Red–Violet; p29: no Success effect
+    expect(catalogueItem("redLaserPistol")).toMatchObject({ level: 0, clearance: "red", kind: "weapon", damageType: "laser-red" });
+    expect(catalogueItem("redLaserPistol")?.successEffect).toBeUndefined();
+    // p38 and p135: Lvl 1, stops Red lasers but not Orange
+    expect(catalogueItem("redReflecArmour")).toMatchObject({ level: 1, clearance: "red", kind: "armour", protects: ["laser-red"] });
+  });
+
+  it("spot-checks rows", () => {
+    // p40
+    expect(catalogueItem("medkit")).toMatchObject({ category: "misc", kind: "other", level: 2, clearance: "orange" });
+    // p38: kevlar stops physical attacks only
+    expect(catalogueItem("kevlarArmour")).toMatchObject({ level: 3, clearance: "orange", protects: ["physical"] });
+    // p38: double armour stops lasers below Ultraviolet and physical
+    expect(catalogueItem("doubleArmour")?.protects).toContain("laser-violet");
+    expect(catalogueItem("doubleArmour")?.protects).toContain("physical");
+    // p38: the Safe stops everything
+    expect(catalogueItem("totalSafetyArmour")).toMatchObject({ level: 5, clearance: "blue" });
+    expect(catalogueItem("totalSafetyArmour")?.protects).toBeUndefined();
+    // p39
+    expect(catalogueItem("happyPlace")).toMatchObject({ category: "app", level: 1, clearance: "infrared" });
+    // p39
+    expect(catalogueItem("torch")).toMatchObject({ category: "intel", level: 0, clearance: "red" });
+    // p40
+    expect(catalogueItem("zipTies")).toMatchObject({ category: "restraint", level: 1, clearance: "red" });
+    // p41
+    expect(catalogueItem("thymoglandin")).toMatchObject({ category: "drug", level: 3, clearance: "blue" });
+    // p41: Lvl 1, Orange–Violet; p29 also gives Lvl 1
+    expect(catalogueItem("orangeLaserRifle")).toMatchObject({ level: 1, clearance: "orange" });
+    expect(catalogueItem("redLaserRifle")).toBeUndefined();
+    // p37 and p42
+    expect(catalogueItem("plasmaGenerator")).toMatchObject({ level: 5, clearance: "violet" });
+    // p42: printed as Lvl 18
+    expect(catalogueItem("tacnukeGrenade")).toMatchObject({ level: 18, clearance: "violet" });
+    // p42
+    expect(catalogueItem("truncheon")).toMatchObject({ level: 0, clearance: "infrared", damageType: "physical" });
+  });
+
+  it("reflec stops lasers of its own colour or lower (p38)", () => {
+    expect(catalogueItem("greenReflecArmour")?.protects).toEqual(["laser-red", "laser-orange", "laser-yellow", "laser-green"]);
+  });
+
+  it("returns undefined for unknown ids", () => {
+    expect(catalogueItem("notAnItem")).toBeUndefined();
+  });
+
+  it("reports item problems", () => {
+    const base = { kind: "weapon", clearance: "red", pages: [41] } as const;
+    const problems = validateContent({
+      serviceGroups: SERVICE_GROUPS,
+      secretSocieties: SECRET_SOCIETIES,
+      mutantPowers: MUTANT_POWERS,
+      items: [
+        { ...base, id: "knife", name: "Knife", category: "weapon", level: 1.5, damageType: "physical", successEffect: "Cuts." },
+        { ...base, id: "fakeArmour", name: "Fake Armour", category: "armour", level: 1, protects: ["sonic" as "energy"] },
+      ],
+    });
+    expect(problems).toContain("items.knife: bad level 1.5");
+    expect(problems).toContain('items.knife: AI-written successEffect must be marked draft "ai"');
+    expect(problems).toContain("items.fakeArmour: kind weapon does not match category armour");
+    expect(problems).toContain("items.fakeArmour: only armour has protects");
+    expect(problems).toContain("items.fakeArmour: protects against sonic, which no weapon deals");
   });
 });

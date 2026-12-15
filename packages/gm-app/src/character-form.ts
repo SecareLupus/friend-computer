@@ -9,34 +9,64 @@ import {
   WOUNDS,
   type BridgeUser,
   type CharacterData,
+  type Clearance,
   type GearItem,
   type Mbd,
   type Skill,
   type Stat,
   type Wound,
 } from "@friend-computer/core";
+import { cataloguePicker } from "./catalogue.js";
 import { h, options } from "./dom.js";
 
 // --- Pure helpers (unit-tested) -------------------------------------------------------
 
-/** One item per line: `name | level | kind`. Level defaults to 0, kind to "other". */
+/**
+ * One item per line: `name | level | kind | clearance | #catalogueId`; only the name is
+ * required. Level defaults to 0, kind to "other". A weapon's attack type and the types an
+ * armour stops ride on the kind: `weapon:laser`, `armour:laser,projectile`.
+ */
 export function parseGearLines(text: string, prefix: string): GearItem[] | string {
   const items: GearItem[] = [];
   for (const [i, raw] of text.split("\n").entries()) {
     const line = raw.trim();
     if (line === "") continue;
-    const [name = "", level = "0", kind = "other"] = line.split("|").map((p) => p.trim());
-    if (name === "") return `line ${String(i + 1)}: item needs a name`;
-    const n = Number(level);
-    if (!Number.isInteger(n) || n < 0 || n > 10) return `line ${String(i + 1)}: level must be 0–10`;
-    if (kind !== "weapon" && kind !== "armour" && kind !== "other") return `line ${String(i + 1)}: kind must be weapon, armour or other`;
-    items.push({ id: `${prefix}${String(items.length + 1)}`, name, level: n, kind });
+    const at = `line ${String(i + 1)}`;
+    const [name = "", level = "0", kindSpec = "other", clearance = "", catalogue = ""] = line.split("|").map((p) => p.trim());
+    if (name === "") return `${at}: item needs a name`;
+    const n = Number(level === "" ? "0" : level);
+    if (!Number.isInteger(n) || n < 0 || n > 20) return `${at}: level must be 0–20`;
+    const [kind = "other", types = ""] = kindSpec.split(":").map((p) => p.trim());
+    if (kind !== "weapon" && kind !== "armour" && kind !== "other") return `${at}: kind must be weapon, armour or other`;
+    const typeList = types.split(",").map((t) => t.trim().toLowerCase()).filter((t) => t !== "");
+    if (typeList.length > 0 && kind === "other") return `${at}: only weapons and armour take attack types`;
+    if (kind === "weapon" && typeList.length > 1) return `${at}: a weapon has one attack type`;
+    const cl = clearance.toLowerCase();
+    if (cl !== "" && cl !== "treason" && !(CLEARANCES as readonly string[]).includes(cl)) return `${at}: unknown clearance ${clearance}`;
+    if (catalogue !== "" && !/^#[A-Za-z0-9]+$/.test(catalogue)) return `${at}: catalogue reference looks like #laserPistol`;
+    items.push({
+      id: `${prefix}${String(items.length + 1)}`,
+      name,
+      level: n,
+      kind,
+      ...(kind === "weapon" && typeList[0] !== undefined && { damageType: typeList[0] }),
+      ...(kind === "armour" && typeList.length > 0 && { protects: typeList }),
+      ...(cl !== "" && { clearance: cl as Clearance | "treason" }),
+      ...(catalogue !== "" && { catalogueId: catalogue.slice(1) }),
+    });
   }
   return items;
 }
 
 export function gearToLines(items: readonly GearItem[]): string {
-  return items.map((g) => `${g.name} | ${String(g.level)} | ${g.kind}`).join("\n");
+  return items
+    .map((g) => {
+      const types = g.damageType ?? g.protects?.join(",");
+      const fields = [g.name, String(g.level), types ? `${g.kind}:${types}` : g.kind, g.clearance ?? "", g.catalogueId ? `#${g.catalogueId}` : ""];
+      while (fields.length > 3 && fields.at(-1) === "") fields.pop();
+      return fields.join(" | ");
+    })
+    .join("\n");
 }
 
 export function parseList(text: string): string[] {
@@ -56,6 +86,11 @@ const MBD_LABELS: Record<Mbd, string> = {
 
 const num = (name: string, value: number, min: number, max: number) =>
   h("input", { name, type: "number", value, min, max, step: 1, required: true });
+
+/** A gear textarea with a catalogue picker under it. Kind may carry attack types: weapon:laser-red. */
+function withPicker(label: string, textarea: HTMLTextAreaElement): HTMLElement {
+  return h("label", { title: "kind may carry attack types: weapon:laser-red, armour:laser-red,physical" }, label, textarea, cataloguePicker(textarea));
+}
 
 /** The full Troubleshooter form. The GM may set any value (no derived fields to pin). */
 export function characterForm(c: CharacterData | undefined, users: readonly BridgeUser[]): HTMLFormElement {
@@ -102,7 +137,7 @@ export function characterForm(c: CharacterData | undefined, users: readonly Brid
       h("label", {}, "Violence buttons (one per line)", h("textarea", { name: "violence", rows: 2 }, d.buttons.violence.join("\n"))),
       h("label", {}, "Treason buttons (one per line)", h("textarea", { name: "treason", rows: 2 }, d.buttons.treason.join("\n"))),
       h("label", {}, "Mission objective", h("textarea", { name: "missionObjective", rows: 2 }, d.missionObjective ?? "")),
-      h("label", {}, "Assigned gear: name | level | weapon/armour/other", h("textarea", { name: "gear", rows: 3 }, gearToLines(d.gear))),
+      withPicker("Assigned gear: name | level | kind | clearance | #catalogue", h("textarea", { name: "gear", rows: 3 }, gearToLines(d.gear))),
     ),
     h(
       "fieldset",
@@ -114,7 +149,7 @@ export function characterForm(c: CharacterData | undefined, users: readonly Brid
         h("label", {}, "Secret society", h("input", { name: "society", value: d.secret.society ?? "", maxlength: 500 })),
         h("label", {}, "Mutant power", h("input", { name: "mutantPower", value: d.secret.mutantPower ?? "", maxlength: 500 })),
         h("label", {}, "Secret objective", h("textarea", { name: "secretObjective", rows: 2 }, d.secret.secretObjective ?? "")),
-        h("label", {}, "Treasonous gear: name | level | kind", h("textarea", { name: "treasonousGear", rows: 2 }, gearToLines(d.secret.treasonousGear))),
+        withPicker("Treasonous gear: name | level | kind | clearance | #catalogue", h("textarea", { name: "treasonousGear", rows: 2 }, gearToLines(d.secret.treasonousGear))),
         h("label", {}, "Evidence (one per line)", h("textarea", { name: "evidence", rows: 2 }, d.secret.evidence.join("\n"))),
         h("label", {}, "Favours (one per line)", h("textarea", { name: "favours", rows: 2 }, d.secret.favours.join("\n"))),
       ),
@@ -124,7 +159,7 @@ export function characterForm(c: CharacterData | undefined, users: readonly Brid
 }
 
 /** Read the form back. Returns an error message for bad gear lines; the engine validates the rest. */
-export function readCharacterForm(form: HTMLFormElement): { data: CharacterData; reason?: string } | string {
+export function readCharacterForm(form: HTMLFormElement, previous?: CharacterData): { data: CharacterData; reason?: string } | string {
   const f = new FormData(form);
   const str = (k: string) => {
     const v = f.get(k);
@@ -168,6 +203,9 @@ export function readCharacterForm(form: HTMLFormElement): { data: CharacterData;
     ...(owner !== undefined && { owner }),
     ...(mbd !== undefined && { mbd }),
     ...(missionObjective !== undefined && { missionObjective }),
+    // Not on the form; changed through their own actions.
+    ...(previous?.losingIt !== undefined && { losingIt: previous.losingIt }),
+    ...(previous?.throttled !== undefined && { throttled: previous.throttled }),
   };
   return { data, ...(reason !== undefined && { reason }) };
 }

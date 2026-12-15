@@ -9,10 +9,12 @@
     <p>
       Moxie <strong>{{sheet.c.moxie}}</strong>/8 · {{sheet.c.treasonStars}}★ {{sheet.flag}} · XP {{sheet.c.xp}}
     </p>
+    {{#if sheet.c.losingIt}}<p class="fc-alert">LOSING IT: {{sheet.c.losingIt}}</p>{{/if}}
+    {{#if sheet.deadDead}}<p class="fc-alert">DEAD-DEAD. No clones remain.</p>{{else}}{{#if sheet.c.wounds.dead}}<p class="fc-alert">Dead. Awaiting the next clone.</p>{{/if}}{{/if}}
   </header>
   <div class="fc-row">
     {{#if isGM}}<button type="button" data-action="openConsole">{{localize "FRIEND_COMPUTER.OpenConsole"}}</button>{{/if}}
-    {{#if isOwner}}{{#unless isGM}}<button type="button" data-action="openPanel">Your rolls</button>{{/unless}}{{/if}}
+    {{#if isOwner}}{{#unless isGM}}<button type="button" data-action="openPanel">Friend Computer panel</button>{{/unless}}{{/if}}
   </div>
   <div class="fc-stats">
     {{#each sheet.stats}}

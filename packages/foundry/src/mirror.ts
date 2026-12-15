@@ -70,7 +70,7 @@ function sameOwnership(a: Readonly<Record<string, number>>, b: Readonly<Record<s
 export function viewFor(mirror: Mirror | undefined, playerId: string): PlayerView | undefined {
   if (!mirror) return undefined;
   return (
-    mirror.views.find((v) => v.playerId === playerId) ?? { playerId, characters: mirror.characters, secrets: {}, rolls: [] }
+    mirror.views.find((v) => v.playerId === playerId) ?? { playerId, characters: mirror.characters, secrets: {}, rolls: [], accusations: [], powerUses: [], favours: [] }
   );
 }
 

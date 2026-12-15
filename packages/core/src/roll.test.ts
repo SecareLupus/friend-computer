@@ -222,7 +222,7 @@ describe("secret rolls (D17)", () => {
   it("redacts a hidden DIFF on open rolls but shows dice", () => {
     const roll: RollSession = {
       id: 1, characterId: "c1", action: "x", terms: { stat: "violence", skill: "guns", secret: false }, difficulty: 3,
-      difficultyHidden: true, armour: 0, successModifier: 0, situational: 0, phase: "moxie", gearIds: [], spends: [],
+      difficultyHidden: true, armour: 0, armourAuto: false, bump: 0, effect: "none", successModifier: 0, situational: 0, phase: "moxie", gearIds: [], spends: [],
       moxieOrder: ["c1"], moxieTurn: 0, dice: dice(1, [5, 5]), outcome: { diceSuccesses: 2, net: 2, succeeded: false, margin: -1 },
     };
     const v = redactRoll(roll);

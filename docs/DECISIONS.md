@@ -213,6 +213,17 @@ mechanics (pp. 134–135), so cards are a presentation of engine state; they add
   found.
 - **Levitation** is selectable at creation; its absence from the p23 table is treated
   as an oversight. Every supported mutant power is selectable at creation.
+- **Healing never removes Dead.** Medkits and the heal effect erase Maimed, Injured and
+  Hurt only; Dead takes a new clone or GM fiat.
+- **Throttling survives a new clone.** p35 resets only Moxie, wounds and flags.
+- **Bumps lock at the roll.** A bump can change until that character's roll is rolled.
+- **Medkit vs p34:** the item entry (p40: heal 1 plus 1 per extra success) is used over
+  the general rule (p34: the most severe wound).
+- **Skinnerstick:** the item entry (p42: Moxie loss instead of wounds) is used over the
+  p34 example (a wound plus Moxie loss).
+- **Tacnuke Grenade:** kept at the printed Lvl 18 (p42). Both its effects kill everyone
+  nearby, so its Level never changes the outcome.
+- **Private messages** go only to players online at the time; they are not queued.
 
 ## D21 — The GM app runs on a local server
 

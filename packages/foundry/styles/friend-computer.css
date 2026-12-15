@@ -24,3 +24,9 @@
 .fc-die.hit { border-color: #2a2; color: #2a2; font-weight: bold; }
 .fc-die.flipped { text-decoration: underline wavy; }
 .fc-die.computer { background: #511; color: #fff; }
+.fc-alert { color: #c22; font-weight: bold; }
+.fc-roll-panel .fc-form { display: grid; gap: 0.3rem; padding: 0.3rem 0; }
+.fc-roll-panel .fc-actions { margin-bottom: 0.4rem; }
+.fc-roll-panel .fc-combat ol { margin: 0.2rem 0 0 1.2rem; padding: 0; }
+.fc-roll-panel input[name="bump"] { width: 3rem; }
+.fc-roll-panel .fc-feed ul { margin: 0.2rem 0 0; padding-left: 1rem; }

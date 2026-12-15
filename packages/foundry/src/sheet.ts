@@ -35,6 +35,7 @@ export function sheetContext(json: string | undefined, secret: unknown): Record<
     clearanceLetter: CLEARANCE_LETTERS[c.clearance] || "—",
     flag: flagName(c.treasonStars),
     woundPenalty: woundPenalty(c.wounds),
+    deadDead: c.wounds.dead && c.clonesRemaining === 0,
     wounds: WOUNDS.map((w) => ({ name: w, checked: c.wounds[w] })),
     stats: STATS.map((s) => ({
       label: STAT_LABELS[s],

@@ -1,5 +1,7 @@
-import type { CharacterData, CharacterId, Skill, Stat } from "./character.js";
-import type { RollChange, RollId, RollView } from "./roll.js";
+import type { CharacterData, CharacterId, Clearance, Skill, Stat, Wound } from "./character.js";
+import type { CombatChange, CombatState } from "./combat.js";
+import type { Accusation, Correction, FavourRequest, PowerUse } from "./consequences.js";
+import type { RollChange, RollEffect, RollId, RollView } from "./roll.js";
 
 /** Who issued an action. */
 export type Issuer =
@@ -90,6 +92,32 @@ export type ContentEvent = EventBase &
         readonly type: "rollUpdated";
         readonly change: RollChange;
         readonly roll: RollView;
+      }
+    | {
+        /** Initiative and rounds (p32). Public. `combat` is absent once it ends. */
+        readonly type: "combatUpdated";
+        readonly change: CombatChange;
+        readonly combat?: CombatState;
+      }
+    | {
+        /** Public unless reported privately to the Computer (pp. 45–46). */
+        readonly type: "accusationUpdated";
+        readonly change: "made" | "upheld" | "backfired" | "dismissed";
+        readonly accusation: Accusation;
+      }
+    | {
+        /** The secret power note (p42): only the user and the GM. */
+        readonly type: "powerUpdated";
+        readonly change: "used" | "closed";
+        readonly use: PowerUse;
+        readonly note?: string;
+      }
+    | {
+        /** Favour negotiation: only the requester and the GM. */
+        readonly type: "favourUpdated";
+        readonly change: "requested" | "priced" | "refused" | "accepted" | "declined";
+        readonly favour: FavourRequest;
+        readonly reason?: string;
       }
   );
 
@@ -182,6 +210,11 @@ export type Action =
       readonly difficulty: number;
       readonly difficultyHidden?: boolean;
       readonly targetId?: CharacterId;
+      /** A non-character target, by name. */
+      readonly targetNpc?: string;
+      /** What success does to the target. Defaults to "none". */
+      readonly effect?: RollEffect;
+      /** Omit on an attack to work it out from the target's armour and the declared weapons. */
       readonly armour?: number;
       readonly successModifier?: number;
       readonly situational?: number;
@@ -223,4 +256,74 @@ export type Action =
     })
   | (ActionBase & { readonly type: "passMoxie"; readonly rollId: RollId; readonly characterId: CharacterId })
   | (ActionBase & { readonly type: "closeMoxie"; readonly rollId: RollId })
-  | (ActionBase & { readonly type: "cancelRoll"; readonly rollId: RollId });
+  | (ActionBase & { readonly type: "cancelRoll"; readonly rollId: RollId })
+  // Combat (p32). GM runs it; players may bump their own Troubleshooter.
+  | (ActionBase & {
+      readonly type: "startCombat";
+      readonly combatants: readonly CombatantSpec[];
+      /** Seat (index into combatants) who starts the table order in round 1. */
+      readonly startIndex?: number;
+    })
+  | (ActionBase & { readonly type: "addCombatant"; readonly combatant: CombatantSpec })
+  | (ActionBase & { readonly type: "removeCombatant"; readonly combatantId: string })
+  | (ActionBase & { readonly type: "setBump"; readonly combatantId: string; readonly bump: number })
+  | (ActionBase & { readonly type: "nextRound" })
+  | (ActionBase & { readonly type: "setComputerFirst"; readonly value: boolean })
+  | (ActionBase & { readonly type: "endCombat" })
+  // Consequences (GM): wounds, Moxie, XP, Treason, corrections, clones.
+  | (ActionBase & { readonly type: "applyWound"; readonly characterId: CharacterId; readonly wound: Wound | "generic"; readonly reason?: string })
+  | (ActionBase & { readonly type: "healWounds"; readonly characterId: CharacterId; readonly count: number; readonly reason?: string })
+  | (ActionBase & { readonly type: "adjustMoxie"; readonly characterId: CharacterId; readonly delta: number; readonly reason?: string })
+  | (ActionBase & { readonly type: "startLosingIt"; readonly characterId: CharacterId; readonly button: string })
+  | (ActionBase & { readonly type: "adjustXp"; readonly characterId: CharacterId; readonly delta: number; readonly reason?: string })
+  | (ActionBase & { readonly type: "adjustTreason"; readonly characterId: CharacterId; readonly delta: number; readonly reason?: string })
+  | (ActionBase & {
+      readonly type: "applyCorrection";
+      readonly characterId: CharacterId;
+      readonly correction: Correction;
+      /** XP for a fine. */
+      readonly amount?: number;
+      /** The new Violence button from public hating. */
+      readonly button?: string;
+      readonly note?: string;
+    })
+  | (ActionBase & { readonly type: "newClone"; readonly characterId: CharacterId })
+  // Accusations (pp. 45–46): any player; the GM rules.
+  | (ActionBase & {
+      readonly type: "accuse";
+      readonly accuserId: CharacterId;
+      readonly accusedId: CharacterId;
+      readonly charge: string;
+      readonly evidence?: string;
+      readonly private?: boolean;
+    })
+  | (ActionBase & {
+      readonly type: "resolveAccusation";
+      readonly accusationId: number;
+      readonly verdict: "upheld" | "backfired" | "dismissed";
+      readonly stars?: number;
+    })
+  // Mutant powers (p42) and favours (pp. 31, 84, 93): player → GM only.
+  | (ActionBase & {
+      readonly type: "usePower";
+      readonly characterId: CharacterId;
+      readonly target: string;
+      readonly moxie: number;
+      readonly cover: string;
+    })
+  | (ActionBase & { readonly type: "closePower"; readonly powerUseId: number; readonly note?: string })
+  | (ActionBase & {
+      readonly type: "requestFavour";
+      readonly characterId: CharacterId;
+      readonly source: "serviceGroup" | "secretSociety";
+      readonly request: string;
+    })
+  | (ActionBase & { readonly type: "priceFavour"; readonly favourId: number; readonly cost: number })
+  | (ActionBase & { readonly type: "refuseFavour"; readonly favourId: number; readonly reason?: string })
+  | (ActionBase & { readonly type: "acceptFavour"; readonly favourId: number })
+  | (ActionBase & { readonly type: "declineFavour"; readonly favourId: number });
+
+/** A combatant to add: a character, or a named NPC with a clearance. */
+export type CombatantSpec =
+  | { readonly characterId: CharacterId; readonly name?: never; readonly clearance?: never }
+  | { readonly characterId?: never; readonly name: string; readonly clearance: Clearance };

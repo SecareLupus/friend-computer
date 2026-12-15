@@ -12,7 +12,8 @@ import { isVttOriginAllowed, vttBridge } from "./bridge.js";
 import { characterForm, readCharacterForm } from "./character-form.js";
 import { describeAudience, describeEvent, describeIssuer, describeRoll, nameOf, setUserNames } from "./describe.js";
 import { $, h } from "./dom.js";
-import { requestForm, rollCards } from "./rolls-view.js";
+import { characterControls, characterStatus, combatPanel, requestCards, type PlayContext } from "./play-view.js";
+import { prefillRequest, requestForm, rollCards } from "./rolls-view.js";
 import { ServerLink } from "./server-link.js";
 
 /**
@@ -97,6 +98,18 @@ async function submit(action: Action): Promise<boolean> {
 function appendLog(e: GameEvent): void {
   const text = h("div", {}, describeEvent(e, characterName));
   if (e.type === "nodeRolled" && e.result.computerAttention) text.append(h("span", { class: "attention" }, " ⚠ Computer attention"));
+  // A failed combat roll costs the roller a wound (p33); severity is the GM's call.
+  const r = e.type === "rollUpdated" ? e.roll : undefined;
+  if (r && e.type === "rollUpdated" && e.change === "closeMoxie" && r.effect === "attack" && r.outcome?.succeeded !== true) {
+    text.append(
+      " ",
+      h(
+        "button",
+        { type: "button", onclick: () => void submit({ type: "applyWound", by: GM, characterId: r.characterId, wound: "generic", reason: `failed attack (roll #${String(r.id)})` }) },
+        r.outcome === undefined ? "If it failed: wound the attacker" : "Wound the attacker (failed attack)",
+      ),
+    );
+  }
   const meta = h("div", { class: "meta" }, `#${String(e.id)} · by ${describeIssuer(e.by)} · to ${describeAudience(e.audience)}`);
   $("#log").prepend(h("li", {}, text, meta));
 }
@@ -106,7 +119,31 @@ function render(): void {
   renderCharacters(state);
   renderRolls(state);
   renderDrafts(state);
+  renderPlay(state);
 }
+
+function playContext(s: GameState): PlayContext {
+  return {
+    state: s,
+    submit: (a: Action) => submit(a).then(() => undefined),
+    nameOfPlayer: nameOf,
+    prefillRoll: (characterId, action) => {
+      document.querySelector<HTMLDetailsElement>("#request-details")?.setAttribute("open", "");
+      prefillRequest(document.querySelector<HTMLFormElement>("#request form"), characterId, action);
+    },
+  };
+}
+
+function renderPlay(s: GameState): void {
+  const ctx = playContext(s);
+  $("#combat").replaceChildren(combatPanel(ctx, showError));
+  const cards = requestCards(ctx);
+  $("#requests").replaceChildren(...cards);
+  $<HTMLParagraphElement>("#requests-empty").hidden = cards.length > 0;
+}
+
+/** Characters whose consequence controls are open, kept across re-renders. */
+const openControls = new Set<string>();
 
 function renderCharacters(s: GameState): void {
   $("#characters").replaceChildren(
@@ -115,12 +152,17 @@ function renderCharacters(s: GameState): void {
         "li",
         {},
         h("strong", {}, fullName(c)),
-        h(
-          "div",
-          { class: "meta" },
-          `${c.owner ? nameOf(c.owner) : "GM-controlled"} · Moxie ${String(c.moxie)} · ${String(c.treasonStars)}★ · clones left ${String(c.clonesRemaining)}`,
-        ),
+        h("div", { class: "meta" }, `${c.owner ? nameOf(c.owner) : "GM-controlled"} · ${characterStatus(c)}`),
         h("div", { class: "actions" }, h("button", { type: "button", onclick: () => openEditor(c.id) }, "Edit")),
+        (() => {
+          const controls = characterControls(playContext(s), c);
+          if (openControls.has(c.id) || controls.querySelector(".prompt")) controls.setAttribute("open", "");
+          controls.addEventListener("toggle", () => {
+            if ((controls as HTMLDetailsElement).open) openControls.add(c.id);
+            else openControls.delete(c.id);
+          });
+          return controls;
+        })(),
       ),
     ),
   );
@@ -157,7 +199,7 @@ function openEditor(id: string | undefined): void {
   );
   form.addEventListener("submit", (event) => {
     event.preventDefault();
-    const read = readCharacterForm(form);
+    const read = readCharacterForm(form, existing);
     if (typeof read === "string") return showError(read);
     const action: Action = existing
       ? { type: "updateCharacter", by: GM, characterId: existing.id, data: read.data, ...(read.reason !== undefined && { reason: read.reason }) }

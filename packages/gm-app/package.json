@@ -6,6 +6,7 @@
   "type": "module",
   "description": "GM console: a browser client of the GM server (D21). Renders state, sends GM actions, relays to Foundry.",
   "dependencies": {
+    "@friend-computer/content": "0.0.0",
     "@friend-computer/core": "0.0.0"
   },
   "scripts": {

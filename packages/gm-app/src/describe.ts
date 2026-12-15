@@ -3,6 +3,7 @@ import {
   STAT_LABELS,
   type Audience,
   type BridgeUser,
+  type CombatChange,
   type GameEvent,
   type Issuer,
   type NodeRollResult,
@@ -43,6 +44,16 @@ export function describeRoll(r: NodeRollResult): string {
 export function describeTerms(t: RollTerms): string {
   return `${STAT_LABELS[t.stat]} + ${SKILL_LABELS[t.skill]}${t.secret ? " (secret)" : ""}`;
 }
+
+const COMBAT_CHANGES: Record<CombatChange, string> = {
+  startCombat: "started",
+  addCombatant: "combatant added",
+  removeCombatant: "combatant removed",
+  setBump: "bump",
+  nextRound: "next round",
+  setComputerFirst: "Computer-first changed",
+  endCombat: "ended",
+};
 
 const CHANGES: Record<RollChange, string> = {
   requestRoll: "requested",
@@ -86,6 +97,33 @@ export function describeEvent(e: GameEvent, characterName: (id: string) => strin
     case "autoPublishChanged":
       return `Auto-publish ${e.eventType}: ${e.enabled ? "on" : "off"}`;
     case "characterChanged":
-      return `Character ${e.name} ${e.change}${e.reason ? ` (${e.reason})` : ""}`;
+      return e.change === "updated" && e.reason ? `${e.name}: ${e.reason}` : `Character ${e.name} ${e.change}${e.reason ? ` (${e.reason})` : ""}`;
+    case "combatUpdated":
+      return e.combat ? `Combat: ${COMBAT_CHANGES[e.change]} (round ${String(e.combat.round)})` : "Combat ended";
+    case "accusationUpdated": {
+      const a = e.accusation;
+      const head = `${characterName(a.accuserId)} accuses ${characterName(a.accusedId)}: ${a.charge}`;
+      return e.change === "made" ? `${a.private ? "[private report] " : ""}${head}` : `Accusation #${String(a.id)} ${e.change} (${head})`;
+    }
+    case "powerUpdated":
+      return e.change === "used"
+        ? `${characterName(e.use.characterId)} secretly uses ${e.use.power} on ${e.use.target} (${String(e.use.moxie)} Moxie); cover: ${e.use.cover}`
+        : `Power use #${String(e.use.id)} closed${e.note ? `: ${e.note}` : ""}`;
+    case "favourUpdated": {
+      const f = e.favour;
+      const who = characterName(f.characterId);
+      switch (e.change) {
+        case "requested":
+          return `${who} asks their ${f.source === "serviceGroup" ? "service group" : "secret society"} for a favour: ${f.request}`;
+        case "priced":
+          return `Favour #${String(f.id)} priced at ${String(f.cost)} Moxie`;
+        case "accepted":
+          return `${who} pays ${String(f.cost)} Moxie for favour #${String(f.id)}`;
+        case "declined":
+          return `${who} declines favour #${String(f.id)}`;
+        case "refused":
+          return `Favour #${String(f.id)} refused${e.reason ? `: ${e.reason}` : ""}`;
+      }
+    }
   }
 }

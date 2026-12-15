@@ -6,6 +6,9 @@ import { defineConfig } from "vite";
 export default defineConfig({
   resolve: {
     // Use core's source directly, so core changes need no rebuild.
-    alias: { "@friend-computer/core": fileURLToPath(new URL("../core/src/index.ts", import.meta.url)) },
+    alias: {
+      "@friend-computer/core": fileURLToPath(new URL("../core/src/index.ts", import.meta.url)),
+      "@friend-computer/content": fileURLToPath(new URL("../content/src/index.ts", import.meta.url)),
+    },
   },
 });

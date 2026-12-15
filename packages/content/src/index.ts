@@ -1,6 +1,15 @@
 // @friend-computer/content — paraphrased Perfect Edition mechanics data (D18).
+import { ITEMS } from "./data/items.js";
+import type { CatalogueItem } from "./types.js";
+
 export * from "./types.js";
 export { SERVICE_GROUPS } from "./data/service-groups.js";
 export { SECRET_SOCIETIES } from "./data/secret-societies.js";
 export { MUTANT_POWERS } from "./data/mutant-powers.js";
+export { ITEMS } from "./data/items.js";
 export { EXPECTED_COUNTS, validateContent, type ContentSet } from "./validate.js";
+
+/** Looks up a catalogue item by id; undefined if there is none. */
+export function catalogueItem(id: string): CatalogueItem | undefined {
+  return ITEMS.find((i) => i.id === id);
+}

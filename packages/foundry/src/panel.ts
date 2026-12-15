@@ -1,8 +1,8 @@
 import type { Skill, Stat } from "@friend-computer/core";
 import { SYSTEM_ID } from "./constants.js";
-import { panelHtml, promptsFor } from "./prompts.js";
+import { extrasHtml, needsPlayer, panelHtml, promptsFor } from "./prompts.js";
 import type { UnstampedAction } from "./submit.js";
-import { currentView } from "./views.js";
+import { currentView, privateFeed } from "./views.js";
 
 /**
  * The player's roll panel: accept or argue a roll, add gear, spend Moxie (D17, D20).
@@ -12,7 +12,8 @@ export function createRollPanel(submit: (action: UnstampedAction) => Promise<voi
   const { ApplicationV2 } = foundry.applications.api;
 
   const rollId = (target: HTMLElement) => Number(target.dataset.roll);
-  const section = (target: HTMLElement) => target.closest<HTMLElement>(".fc-prompt");
+  const section = (target: HTMLElement) => target.closest<HTMLElement>(".fc-prompt, .fc-form");
+  const favourId = (target: HTMLElement) => Number(target.dataset.favour);
   const value = (root: HTMLElement | null, name: string) =>
     root?.querySelector<HTMLInputElement | HTMLSelectElement>(`[name="${name}"]`)?.value ?? "";
 
@@ -20,7 +21,7 @@ export function createRollPanel(submit: (action: UnstampedAction) => Promise<voi
     static DEFAULT_OPTIONS = {
       id: `${SYSTEM_ID}-roll-panel`,
       classes: [SYSTEM_ID, "fc-roll-panel"],
-      window: { title: "Friend Computer — your rolls", resizable: true },
+      window: { title: "Friend Computer", resizable: true },
       position: { width: 420, height: "auto" },
       actions: {
         fcAccept(_event: Event, target: HTMLElement) {
@@ -55,16 +56,61 @@ export function createRollPanel(submit: (action: UnstampedAction) => Promise<voi
         fcPass(_event: Event, target: HTMLElement) {
           void submit({ type: "passMoxie", rollId: rollId(target), characterId: section(target)?.dataset.character ?? "" });
         },
+        fcBump(_event: Event, target: HTMLElement) {
+          const input = target.previousElementSibling as HTMLInputElement | null;
+          void submit({ type: "setBump", combatantId: target.dataset.combatant ?? "", bump: Number(input?.value ?? 0) });
+        },
+        fcAccuse(_event: Event, target: HTMLElement) {
+          const root = section(target);
+          const evidence = value(root, "evidence").trim();
+          void submit({
+            type: "accuse",
+            accuserId: value(root, "me"),
+            accusedId: value(root, "accused"),
+            charge: value(root, "charge"),
+            ...(evidence !== "" && { evidence }),
+            private: root?.querySelector<HTMLInputElement>('[name="private"]')?.checked ?? false,
+          });
+        },
+        fcPower(_event: Event, target: HTMLElement) {
+          const root = section(target);
+          void submit({ type: "usePower", characterId: value(root, "me"), target: value(root, "target"), moxie: Number(value(root, "moxie")), cover: value(root, "cover") });
+        },
+        fcFavour(_event: Event, target: HTMLElement) {
+          const root = section(target);
+          void submit({ type: "requestFavour", characterId: value(root, "me"), source: value(root, "source") === "secretSociety" ? "secretSociety" : "serviceGroup", request: value(root, "request") });
+        },
+        fcFavourAccept(_event: Event, target: HTMLElement) {
+          void submit({ type: "acceptFavour", favourId: favourId(target) });
+        },
+        fcFavourDecline(_event: Event, target: HTMLElement) {
+          void submit({ type: "declineFavour", favourId: favourId(target) });
+        },
       },
     };
 
     override _renderHTML(): Promise<string> {
       const view = currentView();
-      return Promise.resolve(view ? panelHtml(view, promptsFor(view)) : "<p>Waiting for Friend Computer…</p>");
+      return Promise.resolve(view ? panelHtml(view, promptsFor(view)) + extrasHtml(view, privateFeed()) : "<p>Waiting for Friend Computer…</p>");
     }
 
     override _replaceHTML(result: unknown, content: HTMLElement): void {
-      content.innerHTML = String(result); // panelHtml escapes all dynamic text
+      // Keep open <details> forms (and what was typed) across live re-renders.
+      const open = [...content.querySelectorAll("details[open] > summary")].map((el) => el.textContent);
+      // Form fields keyed by their form's summary + field name, so new sections don't shift them.
+      type Field = HTMLInputElement | HTMLSelectElement;
+      const key = (el: Field) => `${el.closest("details")?.querySelector("summary")?.textContent ?? ""}|${el.name}`;
+      const typed = new Map<string, string | boolean>();
+      for (const el of content.querySelectorAll<Field>(".fc-form input, .fc-form select")) {
+        typed.set(key(el), el instanceof HTMLInputElement && el.type === "checkbox" ? el.checked : el.value);
+      }
+      content.innerHTML = String(result); // panelHtml/extrasHtml escape all dynamic text
+      for (const d of content.querySelectorAll("details")) if (open.includes(d.querySelector("summary")?.textContent ?? "")) d.open = true;
+      for (const el of content.querySelectorAll<Field>(".fc-form input:not([type=hidden]), .fc-form select")) {
+        const v = typed.get(key(el));
+        if (typeof v === "boolean" && el instanceof HTMLInputElement) el.checked = v;
+        else if (typeof v === "string" && (el instanceof HTMLInputElement || [...el.options].some((o) => o.value === v))) el.value = v;
+      }
     }
   }
 
@@ -75,7 +121,7 @@ export function createRollPanel(submit: (action: UnstampedAction) => Promise<voi
 export function refreshPanel(panel: ApplicationV2Instance): void {
   const view = currentView();
   if (!view || game.user.isGM) return;
-  const needsMe = promptsFor(view).some((p) => p.kind !== "wait");
+  const needsMe = needsPlayer(view);
   if (needsMe || panel.rendered) {
     void panel.render(true).then(() => {
       if (needsMe) panel.bringToFront();

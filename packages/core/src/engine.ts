@@ -1,5 +1,7 @@
 import { reachesPlayers, resolveAudience } from "./audience.js";
 import { validateCharacterData } from "./character.js";
+import { applyCombatAction } from "./combat.js";
+import { applyConsequence, applyRollEffect, type CharacterLog } from "./consequences.js";
 import { rollNodeDice } from "./node.js";
 import { applyRollAction, redactRoll } from "./roll.js";
 import type { GameState } from "./state.js";
@@ -125,7 +127,54 @@ export function apply(state: GameState, action: Action): ApplyResult {
         : owner !== undefined
           ? { kind: "players", playerIds: [owner] }
           : { kind: "gm" };
-      return publish(step.state, [{ type: "rollUpdated", by: action.by, audience, change: action.type, roll: redactRoll(step.roll) }]);
+      let s = step.state;
+      let log: CharacterLog[] = [];
+      // A Computer symbol on a combat roll: the Computer acts first next round (p32).
+      if (action.type === "declareGear" && s.combat && step.roll.dice?.computerAttention) {
+        s = { ...s, combat: { ...s.combat, computerFirstNext: true } };
+      }
+      if (action.type === "closeMoxie") ({ state: s, log } = applyRollEffect(s, step.roll));
+      const content: ContentEventBody[] = [{ type: "rollUpdated", by: action.by, audience, change: action.type, roll: redactRoll(step.roll) }];
+      return emit(s, content, log);
+    }
+    case "startCombat":
+    case "addCombatant":
+    case "removeCombatant":
+    case "setBump":
+    case "nextRound":
+    case "setComputerFirst":
+    case "endCombat": {
+      const next = applyCombatAction(state, action);
+      if (typeof next === "string") return fail(next);
+      const body: ContentEventBody = {
+        type: "combatUpdated",
+        by: action.by,
+        audience: { kind: "all" },
+        change: action.type,
+        ...(next.combat !== undefined && { combat: next.combat }),
+      };
+      return emit(next, [body], []);
+    }
+    case "applyWound":
+    case "healWounds":
+    case "adjustMoxie":
+    case "startLosingIt":
+    case "adjustXp":
+    case "adjustTreason":
+    case "applyCorrection":
+    case "newClone":
+    case "accuse":
+    case "resolveAccusation":
+    case "usePower":
+    case "closePower":
+    case "requestFavour":
+    case "priceFavour":
+    case "refuseFavour":
+    case "acceptFavour":
+    case "declineFavour": {
+      const step = applyConsequence(state, action);
+      if (typeof step === "string") return fail(step);
+      return emit(step.state, step.content, step.log);
     }
   }
   // Actions arrive over the network, so the type may be anything at runtime.
@@ -161,6 +210,28 @@ function route(state: GameState, body: ContentEventBody, preApproved: boolean): 
 function publish(state: GameState, bodies: readonly ContentEventBody[]): ApplyResult {
   let nextEventId = state.nextEventId;
   const events = bodies.map((b) => ({ ...b, id: nextEventId++ }) as GameEvent);
+  return { ok: true, state: { ...state, nextEventId }, events };
+}
+
+/**
+ * Publish content events (no draft: they come from a GM click or a player's own action,
+ * D7) followed by GM-only log lines for each changed character.
+ */
+function emit(state: GameState, content: readonly ContentEventBody[], log: readonly CharacterLog[]): ApplyResult {
+  let nextEventId = state.nextEventId;
+  const events: GameEvent[] = content.map((b) => ({ ...b, id: nextEventId++ }) as GameEvent);
+  for (const l of log) {
+    events.push({
+      type: "characterChanged",
+      id: nextEventId++,
+      by: GM,
+      audience: { kind: "gm" },
+      characterId: l.characterId,
+      change: "updated",
+      name: l.name,
+      reason: l.reason,
+    });
+  }
   return { ok: true, state: { ...state, nextEventId }, events };
 }
 

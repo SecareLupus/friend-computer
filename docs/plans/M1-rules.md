@@ -85,8 +85,10 @@ Found in Phase B testing: Foundry V14 sends whispered ChatMessages to **every** 
 and only hides them in the UI; any player can read them from the browser console. So a
 restricted event must never become a ChatMessage. Roll steps already follow this: only
 open-roll steps go to chat; secret steps reach the roller through their private view.
-*M0's whispered deliveries (GM-only quick rolls, private notes) still leak this way;
-fixing them is an open question below.*
+*Fixed in Phase C: every restricted event (GM-only quick rolls, private notes, power
+notes, favours, private accusations) goes to its recipients by `User#query` and shows in
+a private feed in the player's panel. The feed lives in memory, so a reload clears it
+and offline players miss it.*
 
 ### Content data
 New package `packages/content`: paraphrased mechanics data (D18) — Skills, service
@@ -154,6 +156,28 @@ by a human before any public listing (D18).
     plus a cover action rolled through the roll session; favour requests, priced and
     approved by the GM. Both are player → GM-only actions (D5, D6).
 
+**Phase C done.** As built:
+- *Core:* `wounds.ts` (escalation, generic wounds, damage by margin, healing, armour by
+  attack type), `combat.ts` (initiative groups, rotation, bumps, throttling,
+  Computer-first), `consequences.ts` (Moxie, Losing It, XP, stars, corrections, clones,
+  accusations, powers, favours). A roll carries an effect (`attack` or `heal`), applied
+  when the GM closes it; armour is worked out from the target's gear unless the GM sets
+  it. State v3.
+- *Content:* 58 catalogue items (pp. 38–42); attack types are `laser-<colour>`,
+  `physical` and `energy`. Effect text is shown on the roll card for the GM to apply.
+- *GM console:* combat tracker, consequence controls per character (with Losing It and
+  new-clone prompts), a requests queue (accusations, powers, favours), catalogue picker,
+  illegal-gear flag.
+- *Foundry panel:* initiative with a bump control, accuse, power note, favour request
+  and payment, private feed.
+- *Rulings:* healing never removes Dead; throttling survives a new clone; bumps lock once
+  that character's roll starts; a failed attack's wound on the attacker is a GM button
+  (p33, severity ✋); gear Level allows up to 20 for the Lvl 18 Tacnuke (p42).
+- *Verified live* (GM + two players): combat with an NPC, a bump, an attack with armour
+  worked out from the target's reflec, round rotation, death and clone #2, a public
+  accusation upheld, a private report, a power note and its cover roll, a priced favour,
+  and no secret in any Foundry document on either player's client.
+
 ### Phase D — creation and playtest
 
 15. **Character creation.** GM can enter a Troubleshooter by hand (needed earlier for
@@ -172,8 +196,8 @@ Unit tests come with every task; the core rules aim for full branch coverage.
 - [ ] Every M1 inventory row is implemented, or marked ✋ with GM prompts, or
       explicitly deferred with a reason.
 - [x] A full negotiated roll, open and secret, works end to end in Foundry.
-- [ ] A combat with at least two Troubleshooters and armour resolves correctly.
-- [ ] A Troubleshooter can die and come back as the next clone.
+- [x] A combat with at least two Troubleshooters and armour resolves correctly.
+- [x] A Troubleshooter can die and come back as the next clone.
 - [x] No secret field appears in any Foundry document (test plus manual check).
 - [ ] Restarting the GM server, reloading the console, or reloading any Foundry client
       loses nothing. *(Server crash (`kill -9`) mid-roll and a player reload verified in
@@ -183,14 +207,10 @@ Unit tests come with every task; the core rules aim for full branch coverage.
 
 ## Open questions
 
-1. **Private deliveries in Foundry.** Whispered ChatMessages reach every client (see
-   "Foundry whispers are not private"). M0's GM-only quick rolls and player notes still
-   use whispers. Foundry's private channel is `User#query`: the V14 server forwards it
-   only to the recipient's own sockets (checked in `dist/components/activity.mjs`); the
-   roll panel and the secret side already use it. Fix: deliver restricted events that
-   way and show them in a private feed in the player's panel instead of the chat log.
-   Hiding secrets from players who inspect their own client's memory is out of scope
-   until after release.
+None open.
 
 Resolved: local server now (D21), the GM closes the Moxie window, guided creation stays
-in M1, testing is unit tests plus a local automated play-through.
+in M1, testing is unit tests plus a local automated play-through. Private deliveries
+use `User#query` (the V14 server forwards it only to the recipient's own sockets,
+checked in `dist/components/activity.mjs`); hiding secrets from players who inspect
+their own client's memory is out of scope until after release.
