@@ -3,6 +3,7 @@ import type { CombatChange, CombatState } from "./combat.js";
 import type { CreationTables, DraftPick } from "./creation.js";
 import type { RandomTables } from "./random.js";
 import type { RunPhase, RunState } from "./run.js";
+import type { MapTables } from "./map.js";
 import type { Accusation, Correction, FavourRequest, PowerUse } from "./consequences.js";
 import type { RollChange, RollEffect, RollId, RollView } from "./roll.js";
 
@@ -98,6 +99,13 @@ export type ContentEvent = EventBase &
       }
     | {
         /** The mission's phase and options (D22). */
+        readonly type: "mapUpdated";
+        readonly change: "generated" | "cleared" | "moved" | "rerolled" | "locked" | "revealed";
+        readonly sectorCode: string;
+        readonly subsectorId: string;
+        readonly subsectorName?: string;
+      }
+    | {
         readonly type: "runUpdated";
         readonly change: "phase" | "options" | "started" | "duties";
         readonly run: RunState;
@@ -274,6 +282,13 @@ export type Action =
   | (ActionBase & { readonly type: "passMoxie"; readonly rollId: RollId; readonly characterId: CharacterId })
   | (ActionBase & { readonly type: "closeMoxie"; readonly rollId: RollId })
   | (ActionBase & { readonly type: "cancelRoll"; readonly rollId: RollId })
+  // Sectors and floors (D22). GM only.
+  | (ActionBase & { readonly type: "generateSector"; readonly tables: MapTables })
+  | (ActionBase & { readonly type: "clearSector" })
+  | (ActionBase & { readonly type: "goToSubsector"; readonly subsectorId: string })
+  | (ActionBase & { readonly type: "rerollFloor"; readonly subsectorId: string })
+  | (ActionBase & { readonly type: "setRoomLocked"; readonly subsectorId: string; readonly roomId: string; readonly locked: boolean })
+  | (ActionBase & { readonly type: "revealMapFeature"; readonly subsectorId: string; readonly featureId: string; readonly revealed: boolean })
   // Runs (D22). GM only.
   | (ActionBase & { readonly type: "setRunPhase"; readonly phase: RunPhase })
   | (ActionBase & { readonly type: "setClonesPerMission"; readonly clones: number })

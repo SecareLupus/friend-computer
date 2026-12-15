@@ -1,6 +1,7 @@
 import type { Character, CharacterId } from "./character.js";
 import type { CombatState } from "./combat.js";
 import type { CreationState } from "./creation.js";
+import type { Sector } from "./map.js";
 import { FIRST_RUN, type RunState } from "./run.js";
 import type { Accusation, FavourRequest, PowerUse } from "./consequences.js";
 import type { RollSession } from "./roll.js";
@@ -25,6 +26,8 @@ export interface GameState {
   readonly run: RunState;
   /** Guided character creation in progress, if any (pp. 20–23). */
   readonly creation?: CreationState;
+  /** The generated sector, if any (D22). Holds every secret: GM-only. */
+  readonly sector?: Sector;
   /** The fight in progress, if any (p32). */
   readonly combat?: CombatState;
   /** Open accusations, waiting for the GM (pp. 45–46). */

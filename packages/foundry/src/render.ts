@@ -135,6 +135,10 @@ export function chatDataFor(
       };
       return card(`<div class="fc-card"><strong>Accusation</strong><span>${head}</span><span>${verdict[event.change]}</span></div>`);
     }
+    case "mapUpdated":
+      return event.change === "moved"
+        ? card(`<div class="fc-card"><strong>${escapeHtml(event.subsectorName ?? event.subsectorId)}</strong><span>Sector ${escapeHtml(event.sectorCode)}</span></div>`)
+        : undefined;
     case "runUpdated": {
       const r = event.run;
       if (event.change === "phase" || event.change === "started") {

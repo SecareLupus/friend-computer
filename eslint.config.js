@@ -13,7 +13,7 @@ export default tseslint.config(
   {
     // Code passed to page.evaluate runs in the Foundry or console page.
     files: ["e2e/**/*.mjs"],
-    languageOptions: { globals: { game: "readonly", document: "readonly", localStorage: "readonly", globalThis: "readonly" } },
+    languageOptions: { globals: { game: "readonly", Scene: "readonly", document: "readonly", localStorage: "readonly", globalThis: "readonly" } },
   },
   {
     // Tests index into results they just asserted on; `!` is clearer than guards there.

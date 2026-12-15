@@ -35,6 +35,22 @@ declare global {
     delete(operation?: object): Promise<unknown>;
   }
 
+  interface FoundryEmbedded {
+    readonly id: string;
+    getFlag(scope: string, key: string): unknown;
+  }
+
+  interface FoundryScene extends FoundryEmbedded {
+    readonly name: string;
+    readonly active: boolean;
+    readonly walls: Iterable<FoundryEmbedded & { readonly c: readonly number[]; readonly door: number; readonly ds: number }>;
+    readonly drawings: Iterable<FoundryEmbedded & { readonly text?: string }>;
+    createEmbeddedDocuments(type: string, data: readonly object[]): Promise<unknown>;
+    deleteEmbeddedDocuments(type: string, ids: readonly string[]): Promise<unknown>;
+    update(data: Record<string, unknown>): Promise<unknown>;
+    activate(): Promise<unknown>;
+  }
+
   interface FoundryActors extends Iterable<FoundryActor> {
     get(id: string): FoundryActor | undefined;
   }
@@ -69,6 +85,7 @@ declare global {
     readonly user: FoundryUser;
     readonly users: FoundryUsers;
     readonly actors: FoundryActors;
+    readonly scenes: Iterable<FoundryScene>;
     readonly settings: {
       register(namespace: string, key: string, config: object): void;
       get(namespace: string, key: string): unknown;
@@ -95,6 +112,10 @@ declare global {
 
   const Actor: {
     create(data: Record<string, unknown>, operation?: object): Promise<FoundryActor | undefined>;
+  };
+
+  const Scene: {
+    create(data: Record<string, unknown>): Promise<FoundryScene | undefined>;
   };
 
   const ChatMessage: {

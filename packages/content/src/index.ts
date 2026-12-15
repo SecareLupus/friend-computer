@@ -9,6 +9,7 @@ export { MUTANT_POWERS } from "./data/mutant-powers.js";
 export { ITEMS } from "./data/items.js";
 export { FIRST_NAMES } from "./data/names.js";
 export { BUTTON_IDEAS } from "./data/buttons.js";
+export { ROOM_TYPES, SECTOR_PRESETS } from "./data/rooms.js";
 export { EXPECTED_COUNTS, validateContent, type ContentSet } from "./validate.js";
 
 /** Looks up a catalogue item by id; undefined if there is none. */

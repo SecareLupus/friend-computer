@@ -138,7 +138,7 @@ Page numbers are the book's printed page numbers.
 | Mutant power use | Secret note to GM (target, power, 1–5 Moxie); a cover action is announced aloud and always fails; its roll, at a GM-set DIFF, sets how well the power works. Something always happens, but the GM decides what (can misfire); an illegible note gets the worst result | 31, 42–43 | `powers` ✅ | M1 | Secret note = GM-only player action. Fits D5/D6. ✋ |
 | Power list | 16 powers with example mishaps | 23, 44–45 | `content` ✅ | M1 | Paraphrased mechanics data (D18). Creation table omits one power. |
 | Coretech | AR overlay (names, stars), messaging, recording, memory backup | 30, 138 | adapters ✅ | M1 | Messaging = player notes (D6), delivered privately. Overlay = actor names and the sheet. Recording and memory backup are narrative: nothing to model |
-| Deadzones | No Coretech, no Computer observation | 30, 45 | `scene` | M2 | A scene flag; affects star display |
+| Deadzones | No Coretech, no Computer observation | 30, 45 | `map` ✅ | M2 | A room flag on generated floors (GM-only) |
 | NPC types | "Somebody" (detailed, no stats) and "Nobody" (quirks, looks, plans) | 48–51 | `npc` | M2 | Generator target; book's random lists = content pack |
 | Cards (from Red Clearance Edition) | Optional in Perfect Edition; action cards as inspiration only | 135 | UI | — | **D19:** cards are how the UI shows actions and inventory; no card mechanics |
 

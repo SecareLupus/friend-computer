@@ -244,6 +244,44 @@ Every room type also records:
 8. Full-scale mode: the capacity model, chunked generation with matching edges, and
    loading chunks into Foundry as the team moves.
 
+**Phase B, tasks 4–7 done (floors mode).** As built:
+- *Room table* (`content/data/rooms.ts`): 48 types in four tiers (14 Must, 13 Should,
+  9 Might, 12 Rarely; Indigo and Violet only via a preset). Each has clearance, group,
+  size, count, vent, secrecy (never, sometimes, always), deadzone chance, hub and link
+  kind. Presets: ordinary (Red access, the default), higher clearance, food production,
+  black site.
+- *Sector plan* (`core/map.ts`): tier chances 100/75/35/5 %; about eight rooms per
+  subsector, at least two subsectors; links are a random spanning tree (transtube or
+  lift) plus a loop, and one subsector has the bulkhead to outside. Link rooms
+  (transtube station, lift lobby, bulkhead) are added per floor from its links.
+- *Floor generator* (`core/floor.ts`): rooms placed largest first with a 6-square gap;
+  hallways join them as a nearest-neighbour spanning tree plus about 20 % loops, routed
+  around rooms by a turn-penalised path search that reuses existing hallways. Widths:
+  narrow 1, standard 3, busy 5, concourse 8 squares; hallways to hub rooms run wider;
+  widths step down when a room side is too short. Wide hallways meet rooms in open
+  archways; others get doors, locked when the room is above Red. Secrets: "sometimes"
+  rooms are secret 40 % of the time; a secret room gets a secret passage 70 % of the
+  time, otherwise only the ducts reach it; up to two secret shortcuts between ordinary
+  rooms; 8 % of doors become secret where the room keeps another way in. Ducts are a
+  spanning tree over the vents. Deadzones per the room's chance (80 % in secret rooms).
+- *Actions*: generate sector (the first floor with it), go to subsector (generates its
+  floor on first visit; public chat card), re-roll floor (locked rooms kept exactly),
+  lock room, reveal or hide a secret. Everything draws from the game RNG.
+- *Projection*: `Mirror.map` is the team's floor with unrevealed secret rooms,
+  passages, doors and ducts removed, revealed secret doors as plain doors, deadzones
+  and locks stripped. `GameState.sector` (GM-only) holds everything.
+- *Console Sector panel*: preset, generate, subsector list with "Team goes here", SVG
+  map (secrets red, ducts dashed, deadzones hatched, 🔒 locks; click a room to lock it),
+  a players'-view toggle, and the secrets list with reveal checkboxes.
+- *Foundry*: the GM client builds one Scene per floor from the public map only: 100 px
+  squares of 1.5 m, filled drawings for rooms (labelled) and hallways, Wall documents
+  for walls and doors (locked doors locked), revealed ducts as dashed lines. It
+  refreshes when the map changes and activates the Scene when the team moves.
+- *Checked*: 1,400 generated floors across presets and tiny tables, with no overlaps,
+  every ordinary room reachable, every secret room reachable by secret door or duct;
+  property tests in `content/rooms.test.ts`; the play-through generates a sector,
+  checks no secret reaches a player's Scene, reveals a duct, and moves the team.
+
 ### Phase C — mission generator
 9. Grammar engine (SMG-compatible), lock, re-roll and pick one of three; SMG pack importer
    with an AI-entry filter.
@@ -262,10 +300,10 @@ Every room type also records:
 
 - [ ] From an empty game, a GM gets a random team, a mission and a sector, and starts
       the briefing, in under five minutes with no typing beyond names.
-- [ ] Every generated sector contains every Must room, and every room is reachable on
+- [x] Every generated sector contains every Must room, and every room is reachable on
       foot (ducts and secrets aside). Standard hallways are the most common width.
 - [ ] A full-scale sector loads chunk by chunk, and adjacent chunks join seamlessly.
-- [ ] Secret doors, rooms and ducts never reach a player's client before they are revealed.
+- [x] Secret doors, rooms and ducts never reach a player's client before they are revealed.
 - [ ] The same seed and the same choices give the same mission and map.
 - [ ] A finished run produces a debriefing summary; a campaign can start the next run
       with the roster and the meta toggles chosen.

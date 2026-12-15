@@ -99,6 +99,22 @@ export function describeEvent(e: GameEvent, characterName: (id: string) => strin
       return `Auto-publish ${e.eventType}: ${e.enabled ? "on" : "off"}`;
     case "characterChanged":
       return e.change === "updated" && e.reason ? `${e.name}: ${e.reason}` : `Character ${e.name} ${e.change}${e.reason ? ` (${e.reason})` : ""}`;
+    case "mapUpdated":
+      switch (e.change) {
+        case "generated":
+          return `Sector ${e.sectorCode} generated`;
+        case "cleared":
+          return `Sector ${e.sectorCode} discarded`;
+        case "moved":
+          return `The team moves to ${e.subsectorName ?? e.subsectorId}`;
+        case "rerolled":
+          return `${e.subsectorId} re-rolled`;
+        case "locked":
+          return `${e.subsectorId}: room lock changed`;
+        case "revealed":
+          return `${e.subsectorId}: secrets shown to players changed`;
+      }
+      return "Map";
     case "runUpdated":
       switch (e.change) {
         case "phase":

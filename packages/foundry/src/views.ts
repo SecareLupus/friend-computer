@@ -1,6 +1,7 @@
 import type { Mirror, PlayerView } from "@friend-computer/core";
 import { SYSTEM_ID } from "./constants.js";
 import { allSecrets, planActorSync, viewFor, type ActorState } from "./mirror.js";
+import { planScene } from "./scene.js";
 
 /**
  * Who knows what in this client (D5, D9):
@@ -53,6 +54,7 @@ export function receiveMirror(next: Mirror): void {
     pending = undefined;
     if (!m) return;
     await syncActors(m);
+    await syncScene(m);
     await pushViews(m);
     changed();
   }).catch((error: unknown) => {
@@ -79,6 +81,30 @@ async function syncActors(m: Mirror): Promise<void> {
     await game.actors.get(w.actorId)?.update({ name: w.name, "system.json": w.json, ownership: w.ownership });
   }
   for (const id of plan.delete) await game.actors.get(id)?.delete();
+}
+
+/** Last floor the team was put on; a change activates that floor's Scene. */
+let activeMap: string | undefined;
+
+/** Create or refresh the Scene for the team's floor, from the public map only (D22). */
+async function syncScene(m: Mirror): Promise<void> {
+  if (!m.map) return;
+  const plan = planScene(m.map);
+  let scene = [...game.scenes].find((s) => s.getFlag(SYSTEM_ID, "map") === plan.key);
+  if (!scene) {
+    scene = await Scene.create({ ...plan.scene, walls: plan.walls, drawings: plan.drawings });
+  } else if (scene.getFlag(SYSTEM_ID, "signature") !== plan.signature) {
+    const ours = (c: Iterable<FoundryEmbedded>) => [...c].filter((d) => d.getFlag(SYSTEM_ID, "generated") === true).map((d) => d.id);
+    await scene.deleteEmbeddedDocuments("Wall", ours(scene.walls));
+    await scene.deleteEmbeddedDocuments("Drawing", ours(scene.drawings));
+    await scene.createEmbeddedDocuments("Wall", [...plan.walls]);
+    await scene.createEmbeddedDocuments("Drawing", [...plan.drawings]);
+    await scene.update({ [`flags.${SYSTEM_ID}.signature`]: plan.signature });
+  }
+  if (scene && activeMap !== plan.key) {
+    activeMap = plan.key;
+    if (!scene.active) await scene.activate();
+  }
 }
 
 async function pushViews(m: Mirror): Promise<void> {

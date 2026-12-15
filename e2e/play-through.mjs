@@ -331,6 +331,49 @@ try {
     if (!ben.includes("clones left 5") || !ben.includes("0★")) throw new Error(`not reset: ${ben}`);
     return ben;
   });
+  // --- Sectors (M2 Phase B) ----------------------------------------------------------------------
+  const playerScene = (page) =>
+    page.evaluate(() => {
+      const s = game.scenes.find((x) => x.getFlag("friend-computer", "map"));
+      return s && { key: s.getFlag("friend-computer", "map"), active: s.active, walls: s.walls.size, drawings: s.drawings.size, texts: s.drawings.map((d) => d.text ?? "").join("|") };
+    });
+  await step("GM clears scenes left by earlier runs", async () => {
+    await gm.page.evaluate(async () => {
+      const old = game.scenes.filter((s) => s.getFlag("friend-computer", "map")).map((s) => s.id);
+      if (old.length) await Scene.deleteDocuments(old);
+    });
+  });
+  await step("GM generates a sector; Foundry gets an active Scene of the first floor with walls and doors", async () => {
+    await popup.locator("#sector button", { hasText: "Generate a sector" }).click();
+    await popup.waitForSelector("#sector svg.floor .room", { timeout: 15000 });
+    await p2.page.waitForFunction(() => game.scenes.some((s) => s.getFlag("friend-computer", "map") && s.active && s.walls.size > 0), null, { timeout: 20000 });
+    const scene = await playerScene(p2.page);
+    const doors = await p2.page.evaluate(() => game.scenes.find((s) => s.active).walls.filter((w) => w.door > 0).length);
+    if (doors === 0) throw new Error("no doors");
+    return `${scene.key}: ${scene.walls} walls (${doors} doors), ${scene.drawings} drawings`;
+  });
+  await step("no unrevealed secret reaches a player's Scene", async () => {
+    const secretNames = await popup.locator("#sector svg.floor g.room.secret text").allInnerTexts();
+    const secretDoors = await popup.locator("#sector svg.floor line.door.secret").count();
+    const scene = await playerScene(p3.page);
+    for (const n of secretNames) if (scene.texts.includes(n.trim())) throw new Error(`secret room ${n} leaked`);
+    const playerSecretDoors = await p3.page.evaluate(() => game.scenes.find((s) => s.active).walls.filter((w) => w.door === 2).length);
+    if (playerSecretDoors > 0) throw new Error("secret door in the player's scene");
+    return `${secretNames.length} secret rooms, ${secretDoors} secret doors hidden`;
+  });
+  await step("GM reveals a duct; it appears on the player's Scene", async () => {
+    const before = (await playerScene(p3.page)).drawings;
+    await popup.locator("#sector details summary", { hasText: "Secrets" }).click();
+    await popup.locator("#sector ul.secrets li", { hasText: "Duct" }).first().locator("input").check();
+    await p3.page.waitForFunction((n) => game.scenes.find((s) => s.active)?.drawings.size === n + 1, before, { timeout: 15000 });
+  });
+  await step("the team goes to another subsector: new Scene, announced in chat", async () => {
+    const first = (await playerScene(p2.page)).key;
+    await popup.locator("#sector ul.subsectors button", { hasText: "Team goes here" }).first().click();
+    await p2.page.waitForFunction((k) => { const s = game.scenes.find((x) => x.active); return s && s.getFlag("friend-computer", "map") !== k && s.walls.size > 0; }, first, { timeout: 20000 });
+    await p3.page.waitForFunction(() => game.messages.contents.some((m) => m.content.includes("Subsector")), null, { timeout: 10000 });
+    return await p2.page.evaluate(() => game.scenes.find((s) => s.active).name);
+  });
   await step("final check: no secret in any Foundry document on either player's client", async () => {
     await noLeak(p3.page, P3_NAME, ["PURGE", "Pyrokinesis"]);
     await noLeak(p2.page, P2_NAME, ["Communists", "Telepathy", `${RUN}-secret`]);

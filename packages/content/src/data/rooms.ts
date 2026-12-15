@@ -1,0 +1,88 @@
+import type { RoomType, SectorPreset } from "@friend-computer/core";
+
+/**
+ * Room types for a self-sufficient sector (D22). Pages cite where the book mentions such a
+ * place (pp. 60–65 describe sectors); everything else is our extrapolation. Sizes are side
+ * lengths in 1.5 m squares.
+ */
+type Entry = RoomType & { readonly pages?: readonly number[] };
+
+const room = (e: Entry): Entry => e;
+
+export const ROOM_TYPES: readonly Entry[] = [
+  // Must
+  room({ id: "foodVats", name: "Food vats", tier: "must", clearance: "red", group: "PLC", size: [14, 22], vent: true, secret: "never", hub: true, pages: [63, 64] }),
+  room({ id: "cloningFacility", name: "Cloning facility", tier: "must", clearance: "red", group: "R&D", size: [12, 18], vent: true, secret: "never", pages: [64] }),
+  room({ id: "infraredHousing", name: "Infrared mass housing", tier: "must", clearance: "infrared", size: [14, 22], count: [1, 2], vent: true, secret: "never", hub: true, pages: [63] }),
+  room({ id: "redDormitory", name: "Red dormitory", tier: "must", clearance: "red", size: [6, 9], count: [2, 4], vent: true, secret: "never", pages: [63] }),
+  room({ id: "powerSubstation", name: "Power substation", tier: "must", clearance: "orange", group: "Power", size: [8, 12], vent: true, secret: "never", deadzone: 0.15 }),
+  room({ id: "lifeSupport", name: "Air and water recycling", tier: "must", clearance: "orange", group: "Tech", size: [8, 14], vent: true, secret: "never", deadzone: 0.15, pages: [63] }),
+  room({ id: "wasteProcessing", name: "Waste processing", tier: "must", clearance: "red", group: "Tech", size: [8, 14], vent: true, secret: "never", deadzone: 0.3, pages: [63] }),
+  room({ id: "transtubeStation", name: "Transtube station", tier: "must", clearance: "red", group: "Tech", size: [10, 16], vent: true, secret: "never", hub: true, link: "transtube", pages: [65] }),
+  room({ id: "intsecStation", name: "IntSec station", tier: "must", clearance: "orange", group: "IntSec", size: [7, 10], vent: false, secret: "never", deadzone: 0, pages: [65] }),
+  room({ id: "confessionBooths", name: "Confession booths", tier: "must", clearance: "red", group: "CPU", size: [3, 5], count: [1, 3], vent: false, secret: "never", deadzone: 0 }),
+  room({ id: "supplyDepot", name: "Supply depot", tier: "must", clearance: "red", group: "PLC", size: [8, 12], vent: true, secret: "never" }),
+  room({ id: "medicalBay", name: "Medical bay", tier: "must", clearance: "red", group: "R&D", size: [7, 10], vent: true, secret: "never", pages: [34] }),
+  room({ id: "volunteerCentre", name: "Volunteer centre", tier: "must", clearance: "red", group: "HPD&MC", size: [6, 9], vent: true, secret: "never", pages: [65] }),
+  room({ id: "sectorBulkhead", name: "Sector bulkhead checkpoint", tier: "must", clearance: "red", group: "Armed Forces", size: [6, 10], vent: false, secret: "never", hub: true, link: "bulkhead", pages: [64] }),
+  // Should
+  room({ id: "messHall", name: "Mess hall", tier: "should", clearance: "red", group: "PLC", size: [10, 16], vent: true, secret: "never", hub: true }),
+  room({ id: "recreationCentre", name: "Recreation centre", tier: "should", clearance: "red", group: "HPD&MC", size: [10, 16], vent: true, secret: "never", hub: true, pages: [64] }),
+  room({ id: "mall", name: "Mall", tier: "should", clearance: "red", group: "PLC", size: [12, 18], vent: true, secret: "never", hub: true, pages: [65] }),
+  room({ id: "orangeQuarters", name: "Orange quarters", tier: "should", clearance: "orange", size: [6, 9], count: [1, 2], vent: true, secret: "never", pages: [63] }),
+  room({ id: "barracks", name: "Armed Forces barracks", tier: "should", clearance: "red", group: "Armed Forces", size: [8, 12], vent: true, secret: "never", deadzone: 0 }),
+  room({ id: "botMaintenance", name: "Bot maintenance", tier: "should", clearance: "red", group: "Tech", size: [8, 12], vent: true, secret: "never" }),
+  room({ id: "researchLab", name: "R&D lab", tier: "should", clearance: "orange", group: "R&D", size: [7, 11], vent: true, secret: "never" }),
+  room({ id: "vidshowStudio", name: "Vidshow studio", tier: "should", clearance: "orange", group: "HPD&MC", size: [8, 12], vent: true, secret: "never" }),
+  room({ id: "briefingRoom", name: "Troubleshooter briefing room", tier: "should", clearance: "red", group: "Armed Forces", size: [5, 7], vent: true, secret: "never", deadzone: 0 }),
+  room({ id: "equipmentIssue", name: "Equipment issue", tier: "should", clearance: "red", group: "R&D", size: [5, 8], vent: true, secret: "never" }),
+  room({ id: "hygieneBlock", name: "Hygiene block", tier: "should", clearance: "red", group: "Tech", size: [5, 8], vent: true, secret: "never", deadzone: 0.2 }),
+  room({ id: "autocarGarage", name: "Autocar garage", tier: "should", clearance: "red", group: "Tech", size: [10, 16], vent: true, secret: "never", hub: true, pages: [65] }),
+  room({ id: "liftLobby", name: "Lift lobby", tier: "should", clearance: "red", group: "Tech", size: [4, 6], vent: false, secret: "never", link: "lift" }),
+  // Might
+  room({ id: "yellowQuarters", name: "Yellow quarters", tier: "might", clearance: "yellow", size: [6, 9], vent: true, secret: "never", pages: [63] }),
+  room({ id: "hydroponics", name: "Hydroponics farm", tier: "might", clearance: "red", group: "PLC", size: [10, 16], vent: true, secret: "never" }),
+  room({ id: "recordsArchive", name: "Records archive", tier: "might", clearance: "orange", group: "CPU", size: [7, 10], vent: true, secret: "never" }),
+  room({ id: "reeducationCentre", name: "Re-education centre", tier: "might", clearance: "red", group: "IntSec", size: [8, 12], vent: false, secret: "never", deadzone: 0, pages: [46] }),
+  room({ id: "detentionCells", name: "Detention cells", tier: "might", clearance: "red", group: "IntSec", size: [6, 10], vent: false, secret: "never", deadzone: 0 }),
+  room({ id: "funballArena", name: "Funball arena", tier: "might", clearance: "red", group: "HPD&MC", size: [16, 24], vent: true, secret: "never", hub: true, pages: [64] }),
+  room({ id: "flybotHangar", name: "Flybot hangar", tier: "might", clearance: "orange", group: "Tech", size: [12, 18], vent: true, secret: "never", pages: [65] }),
+  room({ id: "botFactory", name: "Bot factory", tier: "might", clearance: "orange", group: "Tech", size: [12, 18], vent: true, secret: "never" }),
+  room({ id: "constructionZone", name: "Construction zone", tier: "might", clearance: "red", group: "Tech", size: [10, 16], vent: true, secret: "never", deadzone: 0.4, pages: [60] }),
+  // Rarely
+  room({ id: "greenApartments", name: "Green apartments", tier: "rarely", clearance: "green", size: [6, 9], vent: true, secret: "never", pages: [63] }),
+  room({ id: "blueSuites", name: "Blue suites", tier: "rarely", clearance: "blue", size: [6, 9], vent: true, secret: "never", pages: [63] }),
+  room({ id: "indigoHighRise", name: "Indigo high-rise", tier: "rarely", clearance: "indigo", size: [8, 12], vent: true, secret: "never", pages: [64] }),
+  room({ id: "violetEstate", name: "Violet estate", tier: "rarely", clearance: "violet", size: [12, 18], vent: true, secret: "never", pages: [64] }),
+  room({ id: "abandonedRuin", name: "Abandoned ruin", tier: "rarely", clearance: "red", size: [8, 14], vent: true, secret: "sometimes", deadzone: 0.7, pages: [60] }),
+  room({ id: "underplexAccess", name: "Underplex access", tier: "rarely", clearance: "red", size: [4, 6], vent: true, secret: "sometimes", deadzone: 0.6, pages: [65, 105] }),
+  room({ id: "blackSite", name: "Black-site prison", tier: "rarely", clearance: "ultraviolet", group: "IntSec", size: [8, 12], vent: false, secret: "sometimes", deadzone: 0.5, pages: [64] }),
+  room({ id: "societyMeetingRoom", name: "Secret society meeting room", tier: "rarely", clearance: "red", size: [5, 8], vent: true, secret: "always", deadzone: 0.9 }),
+  room({ id: "treasonStash", name: "Treason stash", tier: "rarely", clearance: "red", size: [3, 5], vent: true, secret: "always", deadzone: 0.9 }),
+  room({ id: "relicStore", name: "Old Reckoning relic store", tier: "rarely", clearance: "red", size: [5, 8], vent: true, secret: "sometimes", deadzone: 0.5 }),
+  room({ id: "outdoorsAirlock", name: "Outdoors airlock", tier: "rarely", clearance: "orange", size: [4, 6], vent: false, secret: "never" }),
+  room({ id: "computerCoreNode", name: "Computer core node", tier: "rarely", clearance: "ultraviolet", group: "CPU", size: [6, 9], vent: true, secret: "never", deadzone: 0 }),
+];
+
+/** Sector presets (D22, p64). The default is a sector Red Troubleshooters get sent to. */
+export const SECTOR_PRESETS: readonly SectorPreset[] = [
+  { id: "redAccess", name: "Ordinary sector (Red access)", tiers: { indigoHighRise: "never", violetEstate: "never" } },
+  {
+    id: "highClearance",
+    name: "Higher-clearance sector",
+    tiers: { yellowQuarters: "should", greenApartments: "should", blueSuites: "might", indigoHighRise: "might", violetEstate: "rarely", infraredHousing: "should" },
+    counts: { redDormitory: [1, 1], greenApartments: [1, 3] },
+  },
+  {
+    id: "foodProduction",
+    name: "Food production sector",
+    tiers: { hydroponics: "must", mall: "might", funballArena: "rarely", indigoHighRise: "never", violetEstate: "never" },
+    counts: { foodVats: [2, 4], hydroponics: [1, 3] },
+  },
+  {
+    id: "blackSite",
+    name: "Black site",
+    tiers: { blackSite: "must", detentionCells: "must", reeducationCentre: "should", mall: "never", recreationCentre: "might", funballArena: "never", indigoHighRise: "never", violetEstate: "never" },
+    counts: { detentionCells: [1, 3] },
+  },
+];

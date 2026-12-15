@@ -3,6 +3,7 @@ import type { CombatState } from "./combat.js";
 import { publicSeat, type CreationState } from "./creation.js";
 import type { Accusation, FavourRequest, PowerUse } from "./consequences.js";
 import { redactRoll, type RollView } from "./roll.js";
+import { publicFloor, type Floor } from "./map.js";
 import type { GameState } from "./state.js";
 import type { PlayerId } from "./types.js";
 
@@ -38,6 +39,22 @@ export interface Mirror {
   readonly characters: readonly PublicCharacter[];
   /** One view per player who may be connected. */
   readonly views: readonly PlayerView[];
+  /** The floor the team is on, with unrevealed secrets removed (D22). */
+  readonly map?: PublicMap;
+}
+
+export interface PublicMap {
+  readonly sectorCode: string;
+  readonly subsectorId: string;
+  readonly subsectorName: string;
+  readonly floor: Floor;
+}
+
+export function projectMap(state: GameState): PublicMap | undefined {
+  const sector = state.sector;
+  const sub = sector?.subsectors.find((s) => s.id === sector.current);
+  if (!sector || !sub?.floor) return undefined;
+  return { sectorCode: sector.code, subsectorId: sub.id, subsectorName: sub.name, floor: publicFloor(sub.floor) };
 }
 
 export function publicCharacter(c: Character): PublicCharacter {
@@ -72,5 +89,6 @@ export function projectForPlayer(state: GameState, playerId: PlayerId): PlayerVi
 export function projectMirror(state: GameState, playerIds: readonly PlayerId[]): Mirror {
   const owners = Object.values(state.characters).flatMap((c) => (c.owner !== undefined ? [c.owner] : []));
   const ids = [...new Set([...playerIds, ...owners])];
-  return { characters: projectPublic(state), views: ids.map((id) => projectForPlayer(state, id)) };
+  const map = projectMap(state);
+  return { characters: projectPublic(state), views: ids.map((id) => projectForPlayer(state, id)), ...(map !== undefined && { map }) };
 }

@@ -57,6 +57,11 @@ connected player a random Troubleshooter, another hands out duties, and the phas
 walks the mission from Alert to Debriefing. Save the team as a roster to reuse it, or
 start the next mission in the same game for a campaign.
 
+The console's **Sector** panel generates a self-sufficient sector of rooms and hallways
+and puts the team's floor into Foundry as a Scene with walls and doors. Secret rooms,
+passages, doors and air ducts stay on the GM's map until you tick them to show players.
+Click rooms to lock them before re-rolling a floor.
+
 To let players make their own Troubleshooters, start **Character creation** in the
 console with the players who are connected. Each player fills in their own from the Friend Computer panel in
 Foundry (it opens itself), and the Skill draft runs there turn by turn. The GM can act
