@@ -1,0 +1,171 @@
+# M1 — Rules and Foundry play
+
+**Status:** Draft, awaiting review.
+
+## Goal
+
+Run a real Perfect Edition session in Foundry with the GM app as the authority (D9):
+
+> Troubleshooters exist with full sheets. A player acts; the GM requests a Stat + Skill
+> roll; they negotiate (D17); the player adds gear; the dice are rolled; Moxie flips
+> happen in order (D20); the result lands. Combat runs in clearance order with armour
+> and wounds. Treason Stars, Moxie, Losing It, death and new clones all work. The GM
+> can override any number at any time. Restarting the GM app loses nothing.
+
+Rules source: every row marked **M1** in `docs/rules/inventory.md`.
+
+## Out of scope
+
+Mission generator, briefings and debriefing flow, NPC generator (M2). Standalone GM app
+for table play (M3). Cards UI (D19), maps, AI/companion, RAG. Public listing (D12).
+NPC stat blocks: the book gives NPCs no stats (p48), so NPCs are names in M1.
+
+## Design points (proposed)
+
+### The GM app gets a local server (D21)
+The companion service (D8) needs a server later, so the GM app gets one now instead of
+building browser-only storage that would be thrown away.
+
+- A Node process, `packages/gm-server`, serves the GM console UI and an API on
+  `127.0.0.1:47321` (the M0 port; uncommon on purpose). The engine runs **in the server**:
+  it holds the canonical state and applies every action (D9 authority moves from the
+  browser tab to this process).
+- **Storage on disk:** an append-only action log (JSON Lines) plus periodic state
+  snapshots, one folder per game. Export/import is copying the folder.
+- **The browser console is a client** of the server over a WebSocket. The Foundry link
+  is unchanged: Foundry ↔ popup by `postMessage` (task 5 spike), popup ↔ server by
+  WebSocket.
+- **Security:** bound to loopback only. Any website can send requests to localhost, so
+  the server checks the `Host` header (blocks DNS rebinding), the `Origin` header, and a
+  per-launch token handed to the console. The companion's API keys will live here (D8).
+- Dev: one command starts the server and the Vite dev UI.
+
+### Secrets never go into Foundry documents
+Foundry sends every world document to every client; ownership only controls the UI.
+M0 confirmed it: Player2 could read a Troubleshooter they did not own. So:
+
+- **Public side** (name, clearance, stats, skills, wounds, Moxie, stars, assigned gear)
+  is mirrored into the actor document, read-only (D9).
+- **Secret side** (society, mutant power, secret objective, treasonous gear, favours)
+  is sent only to the owning player's client by `User#query` and kept in memory there.
+  It is fetched again when that client reloads. It is never written to the world.
+- This is the per-audience projection the adapter contract left open. Core defines it
+  (`project(state, viewer)`), so other adapters get it too.
+
+### A roll is a session, not one action
+The D17/D20 exchange becomes a state machine in core, `RollSession`:
+
+```
+requested → (countered ↔ GM decides) → agreed → declared → rolled → moxie window → resolved
+```
+
+- **requested:** GM sets the action, Stat + Skill, DIFF (shown or hidden), secret or not,
+  and the target if it's an attack.
+- **countered:** player proposes another combination and/or secrecy, with a reason;
+  GM accepts or keeps theirs.
+- **declared:** player picks equipment; the target's armour and any success modifiers
+  are declared (D20).
+- **rolled:** dice fixed. Net successes, shortfall, Computer attention.
+- **moxie window:** roller first, then the target (if a Troubleshooter), then others.
+  Each may flip 1–5 dice (success ↔ failure). On secret rolls, spending is blind (D17).
+  The GM closes the window with a button; there is no timer.
+- **resolved:** final successes; consequences are the GM's (✋), offered as prompts.
+
+Every step is an action in the log, so the whole exchange replays.
+
+### GM override everywhere
+One `gmAdjust` action sets any character field, with an optional reason, and is logged
+like everything else. Computed values (Stat from Skills, wound penalty) are recomputed
+from inputs; an override pins the value until the GM clears it.
+
+### Content data
+New package `packages/content`: paraphrased mechanics data (D18) — Skills, service
+groups, secret societies, mutant powers, items. JSON with a schema and validation
+tests. Effect text drafted by Claude is marked `"draft": "ai"` so it can be rewritten
+by a human before any public listing (D18).
+
+## Tasks
+
+### Phase A — foundations
+
+1. **Character model (core).** The Troubleshooter: identity and clone number, clearance,
+   4 Stats and 16 Skills, Moxie (cap 8), wound track, Treason Stars, clones remaining,
+   XP, buttons, MBD, inventory, and the secret side. Pure functions for derived values.
+   `gmAdjust` with pins. Tests for each derived rule.
+2. **State versioning.** A `version` field on `GameState` plus migrations, so saves
+   from earlier builds still load.
+3. **GM server and persistence.** `packages/gm-server` (D21): serves the console,
+   runs the engine, stores the action log and snapshots on disk; the console and the
+   popup bridge talk to it by WebSocket. Host/Origin/token checks with tests. Replaces
+   the localStorage store. A test that replaying the log reproduces the saved state, and
+   one that a crash mid-write loses at most the last action.
+4. **Projection and mirror.** `project(state, viewer)` in core. Foundry: GM client
+   writes the public projection into actor documents; private projection to owners
+   by query. Mirror rebuilt on connect (D9). Test that no secret field reaches a
+   document.
+5. **Content package.** Schema, validation, and the data for Skills, service groups,
+   secret societies and mutant powers. Items follow in task 10.
+
+### Phase B — the play loop
+
+6. **Roll session (core).** The state machine above, with the house rules in D17/D20
+   and the Computer die, attention range and situational penalties from the inventory.
+   Tests for every transition, both secret and open, and for the Moxie order.
+7. **Roll UI.**
+   - *GM app:* request form (action, Stat + Skill, DIFF, secret, target), the
+     counter-proposal with an "accept" nudge (D17), the Moxie window with a
+     close button, and the result with shortfall and attention prompts.
+   - *Foundry:* the player gets a prompt to accept or counter; picks gear; sees the
+     roll (or "the GM rolled for you"); gets a Moxie prompt in turn.
+8. **Character sheet (Foundry).** Public side from the mirror; private panel from the
+   query; nothing editable (edits are requests to the GM app).
+
+### Phase C — consequences
+
+9. **Wounds and Moxie economy.** Damage from net successes vs DIFF, escalation,
+   generic wounds, worst-wound penalty (D20), healing. Moxie awards and losses,
+   Losing It (GM picks a button; ends on death or 1 Moxie, D20).
+10. **Equipment.** Item data (weapons, armour, medkits, drugs…). Equipment Level in rolls,
+    armour Levels and type limits, success/Treason effects shown for the GM to apply,
+    item clearance and legality.
+11. **Combat.** Initiative by clearance, simultaneous same-clearance, table order
+    rotating each round, bumps (−1 NODE per step, outbidding), Computer acts first
+    after a symbol, attacks on Troubleshooters and NPCs. A GM app combat tracker.
+12. **Treason.** Stars and flag escalation, accusations (player-initiated; evidence;
+    backfire), corrections with their mechanical effects, Most Wanted.
+13. **Death and clones.** Death, new clone (4 Moxie, wounds and flags cleared, clone
+    number +1, clones remaining −1), what carries over, dead-dead.
+14. **Mutant powers and favours.** Secret note to the GM (power, target, 1–5 Moxie)
+    plus a cover action rolled through the roll session; favour requests, priced and
+    approved by the GM. Both are player → GM-only actions (D5, D6).
+
+### Phase D — creation and playtest
+
+15. **Character creation.** GM can enter a Troubleshooter by hand (needed earlier for
+    testing; arrives with task 1). Guided creation: picks, the clockwise Skill draft
+    and the non-competitive option, Stat derivation, modifiers, starting state.
+16. **Automated play-through.** A scripted session against a real local Foundry
+    (Playwright, GM + two players, as in the M0 link spike): creation, open and secret
+    negotiated rolls, a combat, a death and new clone, a treason accusation, a GM app
+    restart mid-session. Runs locally with `npm run e2e`; not in CI, because the
+    Foundry server is licensed and can't be downloaded there.
+
+Unit tests come with every task; the core rules aim for full branch coverage.
+
+## Exit criteria
+
+- [ ] Every M1 inventory row is implemented, or marked ✋ with GM prompts, or
+      explicitly deferred with a reason.
+- [ ] A full negotiated roll, open and secret, works end to end in Foundry.
+- [ ] A combat with at least two Troubleshooters and armour resolves correctly.
+- [ ] A Troubleshooter can die and come back as the next clone.
+- [ ] No secret field appears in any Foundry document (test plus manual check).
+- [ ] Restarting the GM server, reloading the console, or reloading any Foundry client
+      loses nothing.
+- [ ] The GM server rejects requests with a wrong Host, Origin or token.
+- [ ] `npm test` and the local `npm run e2e` play-through pass.
+
+## Open questions
+
+None. Resolved: local server now (D21), the GM closes the Moxie window, guided
+creation stays in M1, testing is unit tests plus a local automated play-through.
