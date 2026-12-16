@@ -11,6 +11,7 @@ export { FIRST_NAMES } from "./data/names.js";
 export { BUTTON_IDEAS } from "./data/buttons.js";
 export { ROOM_TYPES, SECTOR_PRESETS } from "./data/rooms.js";
 export { PERFECT_EDITION_MISSIONS } from "./data/missions.js";
+export { EVENT_GRAMMAR, EVENTS_DRAFT, PERFECT_EDITION_EVENTS } from "./data/events.js";
 export { NPC_DRAFT, NPC_KITS, NPC_LOOKS, NPC_PLANS, NPC_QUIRKS, NPC_QUOTES, NPC_ROLES } from "./data/npcs.js";
 export { importSmgPack, SMG_AI_CHOICES, sectionsFromTemplate } from "./smg.js";
 export { EXPECTED_COUNTS, validateContent, type ContentSet } from "./validate.js";

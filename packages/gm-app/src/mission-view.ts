@@ -52,7 +52,14 @@ function slotCard(slot: MissionSlot, submit: (a: Action) => void, issued: boolea
       slot.kind === "objective" && issued
         ? slot.delivered === true
           ? h("span", { class: "meta" }, "✓ delivered")
-          : h("button", { type: "button", class: "primary", onclick: () => submit({ type: "deliverObjective", by: GM, slotId: slot.id }) }, "Deliver now")
+          : h(
+              "span",
+              { class: "inline" },
+              h("button", { type: "button", class: "primary", onclick: () => submit({ type: "deliverObjective", by: GM, slotId: slot.id }) }, "Deliver now"),
+              slot.delivery === "later"
+                ? h("button", { type: "button", onclick: () => submit({ type: "drawEvent", by: GM, where: { at: "floor" }, objectiveSlotId: slot.id }) }, "Deliver via an event")
+                : "",
+            )
         : "",
       h("button", { type: "button", onclick: () => submit({ type: "editMissionSlot", by: GM, slotId: slot.id, locked: !slot.locked }) }, slot.locked ? "🔒 Locked" : "Lock"),
       h("button", { type: "button", disabled: slot.locked, onclick: () => submit({ type: "rerollMissionSlot", by: GM, slotId: slot.id }) }, "Re-roll"),

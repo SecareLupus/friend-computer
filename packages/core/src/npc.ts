@@ -114,8 +114,8 @@ function draw(rng: RngCursor, tables: NpcTables, field: NpcField, npc: Pick<Npc,
   }
 }
 
-export function generateNpc(rng: RngCursor, tables: NpcTables, id: string, kind: Npc["kind"], sector: string, roomTypeId?: string, name?: string): Npc {
-  const role = pick(rng, rolesFor(tables, roomTypeId));
+export function generateNpc(rng: RngCursor, tables: NpcTables, id: string, kind: Npc["kind"], sector: string, roomTypeId?: string, name?: string, roleId?: string): Npc {
+  const role = tables.roles.find((r) => r.id === roleId) ?? pick(rng, rolesFor(tables, roomTypeId));
   const base = { bot: role.bot === true, ...(role.group !== undefined && { group: role.group }), ...(roomTypeId !== undefined && { roomTypeId }) };
   const npc: Npc = {
     id,
@@ -151,7 +151,7 @@ export function applyNpcAction(state: GameState, action: NpcAction): { state: Ga
       const rng = new RngCursor(state.rng);
       const id = `n${String(state.nextNpcId)}`;
       const sector = state.sector?.code ?? "ABC";
-      const npc = generateNpc(rng, action.tables, id, action.kind, sector, action.roomTypeId, action.name?.trim());
+      const npc = generateNpc(rng, action.tables, id, action.kind, sector, action.roomTypeId, action.name?.trim(), action.roleId);
       return done({ ...state, rng: rng.state, npcs: [...state.npcs, npc], nextNpcId: state.nextNpcId + 1 }, "generated", id);
     }
     case "rerollNpcField": {

@@ -1,3 +1,4 @@
+import { markerAt, openEvent } from "./events-view.js";
 import { ROOM_TYPES, SECTOR_PRESETS } from "@friend-computer/content";
 import {
   floorWalls,
@@ -7,6 +8,7 @@ import {
   secretIds,
   SQUARE_METRES,
   type Action,
+  type EventCard,
   type Floor,
   type GameState,
   type MapTables,
@@ -37,7 +39,21 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
 }
 
 /** The floor as SVG. GM view shows secrets (red), ducts (dashed), deadzones (hatched), locks. */
-export function floorSvg(f: Floor, onRoom?: (r: Room) => void, selected = ""): SVGSVGElement {
+export interface MapMarker {
+  readonly id: string;
+  readonly at: readonly [number, number];
+  readonly label: string;
+  readonly ran: boolean;
+}
+
+function markersFor(floor: Floor, events: readonly EventCard[]): MapMarker[] {
+  return events.flatMap((e) => {
+    const at = markerAt(floor, e);
+    return at ? [{ id: e.id, at, label: `${e.title} (${e.where.label})`, ran: e.ran === true }] : [];
+  });
+}
+
+export function floorSvg(f: Floor, onRoom?: (r: Room) => void, selected = "", markers: readonly MapMarker[] = [], onMarker?: (id: string) => void): SVGSVGElement {
   const root = svg("svg", { viewBox: `0 0 ${String(f.width * CELL)} ${String(f.height * CELL)}`, class: "floor", role: "img", "aria-label": "Floor map" });
   root.append(
     svg(
@@ -74,6 +90,16 @@ export function floorSvg(f: Floor, onRoom?: (r: Room) => void, selected = ""): S
   for (const d of f.ducts) {
     root.append(svg("polyline", { points: d.points.map(([x, y]) => `${String((x + 0.5) * CELL)},${String((y + 0.5) * CELL)}`).join(" "), class: "duct" }));
   }
+  for (const m of markers) {
+    const g = svg("g", { class: `event-marker${m.ran ? " ran" : ""}`, "data-event": m.id }, svg("title", {}, m.label));
+    g.append(svg("circle", { cx: (m.at[0] + 0.5) * CELL, cy: (m.at[1] + 0.5) * CELL, r: CELL * 0.9 }));
+    g.append(svg("text", { x: (m.at[0] + 0.5) * CELL, y: (m.at[1] + 0.85) * CELL, "text-anchor": "middle" }, m.ran ? "✓" : "!"));
+    if (onMarker) g.addEventListener("click", (e) => {
+      e.stopPropagation();
+      onMarker(m.id);
+    });
+    root.append(g);
+  }
   return root;
 }
 
@@ -105,7 +131,7 @@ export function sectorPanel(state: GameState, submit: (a: Action) => void): HTML
   if (!sector) return h("div", {}, head, h("p", { class: "meta" }, "No sector yet. One click makes a self-sufficient sector and the first subsector's floor."));
 
   const sub = sector.subsectors.find((s) => s.id === sector.current);
-  if (sector.fullScale) return fullScalePanel(sector, head, submit);
+  if (sector.fullScale) return fullScalePanel(sector, head, submit, state.events.stocked);
   const subs = h(
     "ul",
     { class: "subsectors" },
@@ -163,6 +189,8 @@ export function sectorPanel(state: GameState, submit: (a: Action) => void): HTML
             submit({ type: "setRoomLocked", by: GM, subsectorId: sub.id, roomId: r.id, locked: r.locked !== true });
           },
           ui.selected,
+          markersFor(floor, state.events.stocked[sub.id] ?? []),
+          openEvent,
         );
   const host = h("div", { class: "floor-host" }, drawing());
   return h(
@@ -184,7 +212,7 @@ export function sectorPanel(state: GameState, submit: (a: Action) => void): HTML
 }
 
 /** Full scale: the whole sector grid; generated chunks drawn in place, the rest as outlines. Click a chunk to move the team. */
-function fullScalePanel(sector: Sector, head: HTMLElement, submit: (a: Action) => void): HTMLElement {
+function fullScalePanel(sector: Sector, head: HTMLElement, submit: (a: Action) => void, stocked: GameState["events"]["stocked"]): HTMLElement {
   const fs = sector.fullScale;
   if (!fs) return head;
   const S = fs.chunkSize * CELL;
@@ -194,7 +222,9 @@ function fullScalePanel(sector: Sector, head: HTMLElement, submit: (a: Action) =
     const y = (c.row ?? 0) * S;
     const g = svg("g", { class: `chunk${c.id === sector.current ? " current" : ""}${c.floor ? "" : " pending"}`, "data-chunk": c.id });
     if (c.floor) {
-      const inner = floorSvg(ui.playersView ? publicFloor(c.floor) : c.floor);
+      const floor = c.floor;
+      const inner =
+        ui.playersView || c.id !== sector.current ? floorSvg(ui.playersView ? publicFloor(floor) : floor) : floorSvg(floor, undefined, "", markersFor(floor, stocked[c.id] ?? []), openEvent);
       inner.setAttribute("x", String(x));
       inner.setAttribute("y", String(y));
       inner.setAttribute("width", String(S));
@@ -213,7 +243,7 @@ function fullScalePanel(sector: Sector, head: HTMLElement, submit: (a: Action) =
   const view = h("input", { type: "checkbox", checked: ui.playersView });
   view.addEventListener("change", () => {
     ui.playersView = view.checked;
-    host.replaceChildren(fullScalePanel(sector, head, submit));
+    host.replaceChildren(fullScalePanel(sector, head, submit, stocked));
   });
   const host = h(
     "div",

@@ -72,3 +72,18 @@ describe("missions", () => {
     expect(privateLine(objective, () => "Ann", () => "")).toBe("Secret objectives for Ann: • Steal it • Hide it");
   });
 });
+
+describe("events (M2.5)", () => {
+  const gm = { kind: "gm" } as const;
+  it("a public event is a chat card; a private one is a feed line only", () => {
+    const pub: GameEvent = { id: 9, type: "eventRan", by: gm, audience: { kind: "all" }, title: "Crowd <b>", text: "It surges.\nRun." };
+    const card = chatDataFor(pub, users, "fc")!;
+    expect(card.content).toContain("fc-event");
+    expect(card.content).toContain("Crowd &lt;b&gt;");
+    expect(card.content).toContain("It surges.<br>Run.");
+    expect(privateLine(pub, () => "", () => "")).toBeUndefined();
+    const priv: GameEvent = { ...pub, audience: { kind: "players", playerIds: ["p1"] }, characterId: "c1" };
+    expect(chatDataFor(priv, users, "fc")).toBeUndefined();
+    expect(privateLine(priv, () => "", () => "")).toBe("Crowd <b>: It surges.\nRun.");
+  });
+});

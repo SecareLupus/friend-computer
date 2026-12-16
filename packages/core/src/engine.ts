@@ -8,6 +8,7 @@ import { applyRunAction } from "./run.js";
 import { applySectorAction } from "./sector-actions.js";
 import { applyMissionAction } from "./mission.js";
 import { applyNpcAction } from "./npc.js";
+import { applyEventAction, findEvent, restock } from "./event.js";
 import { applyDebriefAction } from "./debrief.js";
 import { applyConsequence, applyRollEffect, type CharacterLog } from "./consequences.js";
 import { rollNodeDice } from "./node.js";
@@ -167,6 +168,31 @@ export function apply(state: GameState, action: Action): ApplyResult {
     case "revealMapFeature": {
       const step = applySectorAction(state, action);
       if (typeof step === "string") return fail(step);
+      // New or changed floors get stocked with events (D23).
+      const change = action.type === "generateSector" ? "generated" : action.type === "goToSubsector" ? "moved" : action.type === "rerollFloor" ? "rerolled" : undefined;
+      const stocked = change !== undefined ? restock(step.state, change, step.state.sector?.current) : step.state;
+      return emit(stocked, step.content, []);
+    }
+    case "setEventPack":
+    case "setEventOptions":
+    case "drawEvent":
+    case "rerollEvent":
+    case "offerEvents":
+    case "pickEvent":
+    case "editEvent":
+    case "runEvent":
+    case "discardEvent":
+    case "stockFloor": {
+      const step = applyEventAction(state, action);
+      if (typeof step === "string") return fail(step);
+      // A delivery event is the moment the objective is found: running it delivers it (D23).
+      const card = action.type === "runEvent" ? findEvent(state.events, action.eventId) : undefined;
+      const slot = card?.objectiveSlotId !== undefined ? step.state.mission?.slots.find((s) => s.id === card.objectiveSlotId) : undefined;
+      if (slot && slot.delivered !== true) {
+        const d = applyMissionAction(step.state, { type: "deliverObjective", by: action.by, slotId: slot.id });
+        if (typeof d === "string") return fail(d);
+        return emit(d.state, [...step.content, ...d.content], []);
+      }
       return emit(step.state, step.content, []);
     }
     case "generateNpc":

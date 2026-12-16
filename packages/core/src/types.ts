@@ -5,6 +5,7 @@ import type { RandomTables } from "./random.js";
 import type { RunPhase, RunState } from "./run.js";
 import type { MapTables } from "./map.js";
 import type { NpcField, NpcTables, Npc } from "./npc.js";
+import type { EventKind, EventPack, WhereRequest } from "./event.js";
 import type { FailPenalty, ObjectiveScore, RunSummary } from "./debrief.js";
 import type { MissionBriefing, MissionPack, SectionAudience } from "./mission.js";
 import type { Accusation, Correction, FavourRequest, PowerUse } from "./consequences.js";
@@ -102,6 +103,17 @@ export type ContentEvent = EventBase &
       }
     | {
         /** The mission's phase and options (D22). */
+        readonly type: "eventsUpdated";
+        readonly change: string;
+      }
+    | {
+        /** A run event's players' line: public, or to one Troubleshooter's owner. */
+        readonly type: "eventRan";
+        readonly title: string;
+        readonly text: string;
+        readonly characterId?: CharacterId;
+      }
+    | {
         readonly type: "npcUpdated";
         readonly change: string;
         readonly npcId: string;
@@ -327,8 +339,27 @@ export type Action =
   | (ActionBase & { readonly type: "passMoxie"; readonly rollId: RollId; readonly characterId: CharacterId })
   | (ActionBase & { readonly type: "closeMoxie"; readonly rollId: RollId })
   | (ActionBase & { readonly type: "cancelRoll"; readonly rollId: RollId })
+  // Random events (M2.5). GM only.
+  | (ActionBase & { readonly type: "setEventPack"; readonly pack: EventPack })
+  | (ActionBase & { readonly type: "setEventOptions"; readonly deliveryChance?: number; readonly autoStock?: boolean })
+  | (ActionBase & { readonly type: "drawEvent"; readonly where: WhereRequest; readonly kinds?: readonly EventKind[]; readonly objectiveSlotId?: string })
+  | (ActionBase & { readonly type: "rerollEvent"; readonly eventId: string })
+  | (ActionBase & { readonly type: "offerEvents"; readonly eventId: string })
+  | (ActionBase & { readonly type: "pickEvent"; readonly index: number })
+  | (ActionBase & {
+      readonly type: "editEvent";
+      readonly eventId: string;
+      readonly gm?: string;
+      readonly players?: string;
+      /** null clears it. */
+      readonly characterId?: CharacterId | null;
+      readonly private?: boolean;
+    })
+  | (ActionBase & { readonly type: "runEvent"; readonly eventId: string })
+  | (ActionBase & { readonly type: "discardEvent"; readonly eventId: string })
+  | (ActionBase & { readonly type: "stockFloor" })
   // NPCs (pp. 48–53). GM only.
-  | (ActionBase & { readonly type: "generateNpc"; readonly kind: "somebody" | "nobody"; readonly tables: NpcTables; readonly roomTypeId?: string; readonly name?: string })
+  | (ActionBase & { readonly type: "generateNpc"; readonly kind: "somebody" | "nobody"; readonly tables: NpcTables; readonly roomTypeId?: string; readonly name?: string; readonly roleId?: string })
   | (ActionBase & { readonly type: "rerollNpcField"; readonly npcId: string; readonly field: NpcField; readonly tables: NpcTables })
   | (ActionBase & { readonly type: "editNpc"; readonly npcId: string; readonly patch: Partial<Omit<Npc, "id" | "kind" | "roleId" | "bot">> })
   | (ActionBase & { readonly type: "deleteNpc"; readonly npcId: string })

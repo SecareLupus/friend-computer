@@ -68,6 +68,11 @@ passages, doors and air ducts stay on the GM's map until you tick them to show p
 Click rooms to lock them before re-rolling a floor. Choose **Full scale** for a whole sector sized for
 its population; it is built block by block as the team moves.
 
+The **Events** panel draws a random event that fits where the team is (about half of
+them in hallways), and stocks new floors with events you can open from map markers.
+Players see nothing until you run one. While secret objectives are waiting to be found,
+some events are how they turn up.
+
 The **NPCs** panel makes walk-on Nobodies and important Somebodies to fit any room of
 the team's floor, and drops them into combat. At the end, move the mission to
 **Debriefing**: players vote for Troubleshooter of the Weekcycle in their panel, you rule

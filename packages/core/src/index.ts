@@ -28,6 +28,7 @@ export * from "./sector-actions.js";
 export * from "./grammar.js";
 export * from "./mission.js";
 export * from "./npc.js";
+export * from "./event.js";
 export * from "./debrief.js";
 export * from "./consequences.js";
 export * from "./wounds.js";

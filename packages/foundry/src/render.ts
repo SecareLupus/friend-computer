@@ -121,6 +121,9 @@ export function chatDataFor(
       return undefined; // always addressed to someone: delivered privately
     case "objectiveDelivered":
       return card(`<div class="fc-card"><strong>New objective${event.characterId !== undefined ? ` for ${escapeHtml(characterName(event.characterId))}` : " for the team"}</strong><span>${escapeHtml(event.text)}</span></div>`);
+    case "eventRan":
+      return card(`<div class="fc-card fc-event"><strong>${escapeHtml(event.title)}</strong><span>${escapeHtml(event.text).replace(/\n/g, "<br>")}</span></div>`);
+    case "eventsUpdated":
     case "missionUpdated":
     case "npcUpdated":
     case "debriefUpdated":
@@ -200,6 +203,8 @@ export function privateLine(event: GameEvent, characterName: (id: string) => str
   switch (event.type) {
     case "hookSent":
       return `A note for ${characterName(event.characterId)}: ${event.text}`;
+    case "eventRan":
+      return `${event.title}: ${event.text}`;
     case "objectiveIssued":
       return `Secret objectives for ${characterName(event.characterId)}: ${event.objectives.map((o) => `• ${o}`).join(" ")}`;
     case "noteSent": {

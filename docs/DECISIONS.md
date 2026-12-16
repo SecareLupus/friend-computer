@@ -273,3 +273,22 @@ building browser-only storage that would later be replaced.
   sized for their population, generated in chunks, as an option. Full scale is for
   mapping, not worldbuilding.
 - Our own generator on the seeded game RNG (not rot.js), so maps replay from the log.
+
+## D23 — Random events
+
+- The book has no random event table (p108: keep things moving; p114: punish boredom),
+  so events and their lists are ours (D18), AI draft until rewritten.
+- Events fit where the team is: hallway kind, ducts, room type, or anywhere. About half
+  of "somewhere on this floor" events are hallway events (D22).
+- **Triggering:** on demand, and pre-stocked on floors (about one per three hallways and
+  one per four rooms), shown only on the GM's map. Re-rolling a floor keeps events in
+  locked rooms.
+- **Kind mix:** ambient 30%, obstacle 25%, threat 15%, opportunity 15%, The Computer 15%;
+  the GM can filter kinds.
+- **Who sees what:** nothing until the GM runs an event; then only its players' line,
+  publicly or to one Troubleshooter's owner (private feed, never chat).
+- **Objectives:** while "found in play" objectives are pending, a random event is a
+  delivery event with a chance the GM sets (default 33%), within the GM's kind filter.
+  "Deliver via an event" forces one. Running a delivery event delivers the objective.
+  Stocked events never deliver.
+- Events belong to a mission: the next mission clears them (the pack and settings stay).

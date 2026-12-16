@@ -82,3 +82,8 @@ ol.options li { margin: 0.2rem 0; }
 table.summary { border-collapse: collapse; }
 table.summary td, table.summary th { padding: 0.2rem 0.5rem; border-bottom: 1px solid var(--border, #444); text-align: left; }
 ul.weekcycle, ul.objectives { list-style: none; padding-left: 0; }
+.event-marker { cursor: pointer; }
+.event-marker circle { fill: #c0392b; stroke: #fff; stroke-width: 1; }
+.event-marker.ran circle { fill: #777; }
+.event-marker text { fill: #fff; font-size: 9px; font-weight: bold; }
+li.event.ran { opacity: 0.6; }

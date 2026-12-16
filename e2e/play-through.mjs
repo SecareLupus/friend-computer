@@ -353,7 +353,7 @@ try {
     return `${scene.key}: ${scene.walls} walls (${doors} doors), ${scene.drawings} drawings`;
   });
   await step("no unrevealed secret reaches a player's Scene", async () => {
-    const secretNames = await popup.locator("#sector svg.floor g.room.secret text").allInnerTexts();
+    const secretNames = await popup.locator("#sector svg.floor g.room.secret text").allTextContents();
     const secretDoors = await popup.locator("#sector svg.floor line.door.secret").count();
     const scene = await playerScene(p3.page);
     for (const n of secretNames) if (scene.texts.includes(n.trim())) throw new Error(`secret room ${n} leaked`);
@@ -448,14 +448,97 @@ try {
     if (p2Text.includes(benSecret.slice(0, 20))) throw new Error("Ben's secret objective reached Player2");
     return benSecret.slice(0, 60);
   });
+  // --- Random events (M2.5) ----------------------------------------------------------------------
+  const kindsOnly = async (keep) => {
+    for (const k of ["Ambient", "Obstacle", "Threat", "Opportunity", "The Computer"]) await popup.locator(`#events input[aria-label='${k}']`).setChecked(keep.includes(k));
+  };
+  await step("GM draws an obstacle in a hallway and runs it; both players see its line, nothing before", async () => {
+    await popup.locator("#events select[aria-label='Where']").selectOption("hall");
+    await kindsOnly(["Obstacle"]);
+    await popup.locator("#events button", { hasText: "Random event" }).click();
+    const card = popup.locator("#events > div > ul.slots li.event").first();
+    await card.waitFor({ timeout: 10000 });
+    const line = await card.locator("textarea[aria-label$=\"players' line\"]").inputValue();
+    const where = await card.locator(".slot-head .meta").innerText();
+    // The test world keeps chat between runs: compare event-card counts, not presence.
+    const cards = (p) => p.page.evaluate(() => game.messages.contents.filter((m) => m.content.includes("fc-event")).length);
+    const before = [await cards(p2), await cards(p3)];
+    await popup.waitForTimeout(500);
+    if ((await cards(p2)) !== before[0]) throw new Error("an event card reached players before it was run");
+    await card.locator("button", { hasText: "Run it" }).click();
+    for (const [i, p] of [p2, p3].entries()) {
+      await p.page.waitForFunction((n) => game.messages.contents.filter((m) => m.content.includes("fc-event")).length > n, before[i], { timeout: 10000 }).catch(async (e) => {
+        const err = await popup.locator("#error").innerText().catch(() => "");
+        const log = await popup.locator("#log").innerText().catch(() => "");
+        throw new Error(`${String(e)} | console error: ${err} | drawn line: ${line} | log tail: ${log.slice(-400)}`);
+      });
+      const text = await p.page.evaluate(() => {
+        const div = document.createElement("div");
+        div.innerHTML = game.messages.contents.filter((m) => m.content.includes("fc-event")).at(-1).content;
+        return div.textContent;
+      });
+      if (!text.includes(line.slice(0, 25))) throw new Error(`newest event card is not this event: ${text}`);
+    }
+    return `${where}: ${line.slice(0, 60)}`;
+  });
+  await step("an event delivers Ann's pending secret objective when run: the note and the objective reach Player2 alone", async () => {
+    const slot = popup.locator("#mission li.slot", { hasText: ": Ann" }).filter({ has: popup.locator("button", { hasText: "Deliver via an event" }) }).first();
+    const objective = await slot.locator("textarea").inputValue();
+    await slot.locator("button", { hasText: "Deliver via an event" }).click();
+    const card = popup.locator("#events > div > ul.slots li.event").first();
+    await card.locator(".meta", { hasText: "Running it delivers" }).waitFor({ timeout: 10000 });
+    const title = (await card.locator(".slot-head strong").innerText()).slice(2);
+    await card.locator("button", { hasText: "Run it" }).click();
+    await p2.page.waitForFunction((t) => document.body.innerText.includes(t), title, { timeout: 10000 });
+    await p2.page.waitForFunction((t) => document.body.innerText.includes(t.slice(0, 20)), objective, { timeout: 10000 });
+    const p3Text = await p3.page.evaluate(() => document.body.innerText + JSON.stringify([...game.messages].map((m) => m.content)));
+    if (p3Text.includes(objective.slice(0, 20))) throw new Error("Ann's objective reached Player3");
+    return `${title} → ${objective.slice(0, 50)}`;
+  });
+  await step("a stocked event runs from its map marker", async () => {
+    await kindsOnly(["Ambient", "Obstacle", "Threat", "Opportunity", "The Computer"]);
+    const markers = popup.locator("#sector .event-marker:not(.ran)");
+    if ((await markers.count()) === 0) await popup.locator("#events button", { hasText: "Re-stock this floor" }).click();
+    await markers.first().waitFor({ timeout: 10000 });
+    const id = await markers.first().getAttribute("data-event");
+    await markers.first().click();
+    const card = popup.locator(`#events li.event[data-event='${id}']`);
+    if (!(await card.isVisible())) throw new Error("marker did not open the stocked event");
+    const title = await card.locator(".slot-head strong").innerText();
+    await card.locator("button", { hasText: "Run it" }).click();
+    await popup.locator(`#sector .event-marker.ran[data-event='${id}']`).waitFor({ timeout: 10000 });
+    return title;
+  });
+  await step("an event's NPC is met and joins a combat", async () => {
+    await popup.locator("#events select[aria-label='Where']").selectOption("hall");
+    await kindsOnly(["Obstacle", "Threat", "Opportunity", "Ambient"]);
+    await popup.locator("#events button", { hasText: "Random event" }).click();
+    const card = popup.locator("#events > div > ul.slots li.event").first();
+    for (let i = 0; i < 25 && !(await card.locator("button", { hasText: "Meet the NPC" }).count()); i++) {
+      const before = await card.locator(".slot-head strong").innerText();
+      await card.locator("button", { hasText: "Re-roll" }).click();
+      await popup.waitForFunction((b) => document.querySelector("#events > div > ul.slots li.event .slot-head strong")?.textContent !== b, before, { timeout: 5000 }).catch(() => {});
+    }
+    const npcs = await popup.locator("#npcs li.npc").count();
+    await card.locator("button", { hasText: "Meet the NPC" }).click();
+    await popup.waitForFunction((n) => document.querySelectorAll("#npcs li.npc").length > n, npcs, { timeout: 10000 });
+    const name = await popup.locator("#npcs li.npc strong").first().innerText();
+    await popup.locator("#npcs li.npc button", { hasText: /combat/ }).first().click();
+    await p2.page.waitForFunction((n) => document.querySelector(".fc-roll-panel")?.textContent.includes(n), name, { timeout: 10000 });
+    await popup.locator("#combat button", { hasText: "End combat" }).click();
+    await popup.locator("#combat button", { hasText: "End combat" }).waitFor({ state: "detached", timeout: 10000 });
+    await popup.locator("#npcs li.npc button", { hasText: "Start combat with them" }).first().waitFor({ timeout: 10000 });
+    return `${await card.locator(".slot-head strong").innerText()} → ${name}`;
+  });
   // --- NPCs and debriefing (M2 Phase D) ----------------------------------------------------------
   await step("GM makes a Somebody met in a room of the team's floor; they start a combat the players see", async () => {
     const room = popup.locator("#npcs select[aria-label='Room']");
     const roomName = await room.locator("option").nth(1).innerText();
     await room.selectOption({ index: 1 });
     await popup.locator("#npcs select[aria-label='NPC kind']").selectOption("somebody");
+    const npcsBefore = await popup.locator("#npcs li.npc").count();
     await popup.locator("#npcs button", { hasText: "Generate an NPC" }).click();
-    await popup.waitForSelector("#npcs li.npc", { timeout: 10000 });
+    await popup.waitForFunction((n) => document.querySelectorAll("#npcs li.npc").length > n, npcsBefore, { timeout: 10000 });
     const name = await popup.locator("#npcs li.npc strong").first().innerText();
     const role = await popup.locator("#npcs li.npc .slot-head .meta").first().innerText();
     await popup.locator("#npcs li.npc button", { hasText: /combat/ }).first().click();

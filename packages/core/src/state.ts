@@ -4,6 +4,7 @@ import type { CreationState } from "./creation.js";
 import type { Sector } from "./map.js";
 import type { Mission, MissionPack } from "./mission.js";
 import type { Npc } from "./npc.js";
+import { FIRST_EVENTS, type EventsState } from "./event.js";
 import type { DebriefState, RunSummary } from "./debrief.js";
 import { FIRST_RUN, type RunState } from "./run.js";
 import type { Accusation, FavourRequest, PowerUse } from "./consequences.js";
@@ -11,7 +12,7 @@ import type { RollSession } from "./roll.js";
 import { seedRng, type RngState } from "./rng.js";
 import type { ContentEventType, Draft, DraftId, EventId } from "./types.js";
 
-export const SCHEMA_VERSION = 6;
+export const SCHEMA_VERSION = 7;
 
 /** All engine state. Plain data: JSON-serialisable, never mutated in place. */
 export interface GameState {
@@ -41,6 +42,8 @@ export interface GameState {
   readonly debrief?: DebriefState;
   /** Summaries of finished missions in this game. */
   readonly history: readonly RunSummary[];
+  /** Random events (M2.5): the pack, the drawn proposal, stocked floors, the log. GM-only. */
+  readonly events: EventsState;
   /** The fight in progress, if any (p32). */
   readonly combat?: CombatState;
   /** Open accusations, waiting for the GM (pp. 45–46). */
@@ -77,6 +80,7 @@ export function createGameState(seed: string): GameState {
     npcs: [],
     nextNpcId: 1,
     history: [],
+    events: FIRST_EVENTS,
   };
 }
 
@@ -125,5 +129,7 @@ export function migrateState(raw: unknown): GameState | string {
     const run = s.run as Record<string, unknown>;
     s = { ...s, schemaVersion: 6, npcs: [], nextNpcId: 1, history: [], run: { carryXp: false, upgrades: false, ...run } };
   }
+  // v6 → v7 (M2.5): random events.
+  if (s.schemaVersion === 6) s = { ...s, schemaVersion: 7, events: FIRST_EVENTS };
   return s as unknown as GameState;
 }
