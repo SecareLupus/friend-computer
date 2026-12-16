@@ -35,8 +35,8 @@ const floorOf = (s: GameState, id = s.sector?.current ?? "s1"): Floor => {
 };
 
 describe("sector actions (D22)", () => {
-  it("generates a sector and its first floor; other floors only when the team goes there", () => {
-    const s = run(createGameState("map"), { type: "generateSector", by: gm, tables });
+  it("generates a sector and its first floor; other floors only when the team goes there (Sector not at Lead)", () => {
+    const s = run(createGameState("map"), { type: "setAssist", by: gm, area: "sector", pin: "help" }, { type: "generateSector", by: gm, tables });
     expect(s.sector?.code).toMatch(/^[A-Z]{3}$/);
     const [first, second] = s.sector?.subsectors ?? [];
     expect(first?.floor).toBeDefined();

@@ -29,6 +29,7 @@ export * from "./grammar.js";
 export * from "./mission.js";
 export * from "./npc.js";
 export * from "./event.js";
+export * from "./assist.js";
 export * from "./debrief.js";
 export * from "./consequences.js";
 export * from "./wounds.js";

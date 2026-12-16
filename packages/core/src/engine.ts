@@ -5,10 +5,11 @@ import { applyCreationAction, MAX_SEATS } from "./creation.js";
 import { randomTeam, validRandomTables } from "./random.js";
 import { RngCursor } from "./rng.js";
 import { applyRunAction } from "./run.js";
-import { applySectorAction } from "./sector-actions.js";
+import { applySectorAction, prepareNextFloors } from "./sector-actions.js";
 import { applyMissionAction } from "./mission.js";
 import { applyNpcAction } from "./npc.js";
 import { applyEventAction, findEvent, restock } from "./event.js";
+import { applyAssistAction, assistLevels, trackAssist } from "./assist.js";
 import { applyDebriefAction } from "./debrief.js";
 import { applyConsequence, applyRollEffect, type CharacterLog } from "./consequences.js";
 import { rollNodeDice } from "./node.js";
@@ -31,6 +32,11 @@ export const MAX_NOTE_LENGTH = 2000;
  * and leave state untouched.
  */
 export function apply(state: GameState, action: Action): ApplyResult {
+  const r = applyAction(state, action);
+  return r.ok ? { ...r, state: trackAssist(r.state, action) } : r;
+}
+
+function applyAction(state: GameState, action: Action): ApplyResult {
   switch (action.type) {
     case "rollNode": {
       const audience = resolveAudience(action.audience, action.by);
@@ -170,8 +176,23 @@ export function apply(state: GameState, action: Action): ApplyResult {
       if (typeof step === "string") return fail(step);
       // New or changed floors get stocked with events (D23).
       const change = action.type === "generateSector" ? "generated" : action.type === "goToSubsector" ? "moved" : action.type === "rerollFloor" ? "rerolled" : undefined;
-      const stocked = change !== undefined ? restock(step.state, change, step.state.sector?.current) : step.state;
+      // At Lead the team's next floors are prepared ahead, as obligations (D24).
+      const prepared = (change === "generated" || change === "moved") && assistLevels(step.state).sector === "lead" ? prepareNextFloors(step.state) : step.state;
+      const stocked = change !== undefined ? restock(prepared, change, prepared.sector?.current) : prepared;
       return emit(stocked, step.content, []);
+    }
+    case "setAssist":
+    case "setAssistTimes":
+    case "reviewFloor": {
+      const step = applyAssistAction(state, action);
+      if (typeof step === "string") return fail(step);
+      return emit(step.state, step.content, []);
+    }
+    case "prepareFloors": {
+      if (action.by.kind !== "gm") return fail("only the GM maps the sector");
+      if (!state.sector) return fail("generate a sector first");
+      const next = restock(prepareNextFloors(state), "moved");
+      return emit(next, [{ type: "mapUpdated", by: action.by, audience: { kind: "gm" }, change: "generated", sectorCode: state.sector.code, subsectorId: state.sector.current }], []);
     }
     case "setEventPack":
     case "setEventOptions":

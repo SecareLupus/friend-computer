@@ -102,7 +102,7 @@ export function applyRunAction(state: GameState, action: RunAction): RunStep | s
       const { combat: _c, mission: _m, debrief: _d, ...rest } = state;
       void [_c, _m, _d];
       // Events belong to the mission; the pack and settings stay (D23).
-      const events = { ...(state.events.pack && { pack: state.events.pack }), deliveryChance: state.events.deliveryChance, autoStock: state.events.autoStock, stocked: {}, log: [], nextId: state.events.nextId };
+      const events = { ...(state.events.pack && { pack: state.events.pack }), deliveryChance: state.events.deliveryChance, stocked: {}, log: [], nextId: state.events.nextId };
       return {
         state: { ...rest, run: next, characters, accusations: [], powerUses: [], favours: [], events },
         content: [{ type: "runUpdated", by: action.by, audience: all, change: "started", run: next }],

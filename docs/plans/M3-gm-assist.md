@@ -200,6 +200,39 @@ that draws a filtered event from the same tables (extends D23):
    "All reports"; ideas with Dismiss and Snooze; Quick start; the first obligation (the
    team's next floor, pre-generated, confirm or edit, used when the team moves).
 
+**Phase A done.** As built:
+- `core/assist.ts`: areas, levels, `assistLevels` and `autoLevel`. Auto reads
+  **touched**: the GM touches an area by building in it by hand. That means creating or
+  editing a character, locking a room, editing a mission slot, editing an event, or
+  editing an NPC. Generating on request (random Troubleshooters, Generate a sector,
+  Quick start) doesn't count, so the engine keeps leading for an unprepared GM. A mission
+  whose slots are all locked is Quiet; "I've got this" and pins work as planned. Players
+  can't change levels. State v8.
+- **Blank by default:** event stocking follows the Pacing level, replacing the old
+  always-on setting.
+- **First obligation:** at Sector Lead, the team's next stops (linked subsectors, or
+  neighbouring blocks at full scale) are generated ahead. Each one is listed until the GM
+  clicks "Looks good" or the team gets there, with a preview and "Re-roll it". At Help,
+  "prepareFloors" does the same on request.
+- **Console feed** (`feed.ts`, `clock.ts`): a "Next up" panel with the assist dial (levels,
+  pins, "I've got this", times) and three lanes:
+  - *Obligations.*
+  - *Ideas:* Quick start, phase steps, lull, waiting objective, spotlight, climax and
+    debriefing by the session clock, and the mission's patron or target as a Somebody.
+    Each has Snooze (10 minutes) and Dismiss.
+  - *State:* a topline of at most 5 reports with importance of 50 or more, and "All
+    reports" by area.
+
+  Ideas for an area at Help appear at the top of that area's panel instead. The console
+  clock redraws every 30 seconds; events seen on connecting count as "now".
+- **Quick start** makes Troubleshooters for the connected players (or 4 GM-controlled),
+  a sector and a mission, and stops before issuing; "Start the briefing" and "Issue the
+  mission" follow as ideas.
+- `drawEvent` gained `characterId` (an event about that Troubleshooter, used by
+  spotlight).
+- **Play-through:** the next floor shows as an obligation and "Looks good" clears it;
+  pinning Sector to Quiet works; every report is reachable.
+
 ### Phase B — triggers and rulings
 3. Event format v2: topics, `random`, required room features; room types gain features;
    migrate D23 packs. Triggers for Computer attention, heat, decant, aftermath, lull,

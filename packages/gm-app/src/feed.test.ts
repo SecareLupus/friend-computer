@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { apply, assistLevels, blankCharacter, createGameState, type Action, type GameState } from "@friend-computer/core";
+import { Clock } from "./clock.js";
+import { ideas, quickStart, reports, topline } from "./feed.js";
+import { randomTables } from "./run-view.js";
+
+const gm = { kind: "gm" } as const;
+const MIN = 60000;
+
+function run(state: GameState, ...actions: Action[]): GameState {
+  let s = state;
+  for (const a of actions) {
+    const r = apply(s, a);
+    if (!r.ok) throw new Error(`${a.type}: ${r.error}`);
+    s = r.state;
+  }
+  return s;
+}
+
+describe("the feed (D24)", () => {
+  it("an empty game offers Quick start; random Troubleshooters keep Team at Lead", () => {
+    const s = createGameState("f");
+    expect(ideas(s, new Clock(0), 0).map((i) => i.id)).toContain("quickStart");
+    const t = run(s, { type: "createRandomCharacters", by: gm, owners: ["p1", "p2"], style: "draft", tables: randomTables() });
+    expect(assistLevels(t).team).toBe("lead");
+    expect(ideas(t, new Clock(0), 0).find((i) => i.id === "quickStart")?.text).not.toContain("a team");
+  });
+
+  it("time-based ideas fire after their thresholds, in the Mission phase", () => {
+    let s = run(
+      createGameState("g"),
+      { type: "createCharacter", by: gm, data: { ...blankCharacter("Ann"), owner: "p1" } },
+      { type: "setRunPhase", by: gm, phase: "mission" },
+    );
+    const clock = new Clock(0);
+    expect(ideas(s, clock, 5 * MIN).map((i) => i.id)).not.toContain("lull");
+    const later = ideas(s, clock, 16 * MIN).map((i) => i.id);
+    expect(later).toEqual(expect.arrayContaining(["lull", "spotlight:c1"]));
+    // The spotlight resets when Ann's player rolls or an event is about her.
+    clock.note([{ id: 1, type: "eventRan", by: gm, audience: { kind: "all" }, title: "x", text: "y", characterId: "c1" }], 16 * MIN);
+    expect(ideas(s, clock, 17 * MIN).map((i) => i.id)).not.toContain("spotlight:c1");
+    // Session clock: climax at 75%, debriefing at 100%.
+    clock.note([{ id: 2, type: "runUpdated", by: gm, audience: { kind: "all" }, change: "phase", run: s.run }], 0);
+    s = run(s, { type: "setAssistTimes", by: gm, times: { session: 60 } });
+    expect(ideas(s, clock, 50 * MIN).map((i) => i.id)).toContain("climax");
+    expect(ideas(s, clock, 61 * MIN).map((i) => i.id)).toContain("toDebrief");
+  });
+
+  it("state reports: the most important reach the topline, at most five; the rest stay reachable", () => {
+    const s = run(
+      createGameState("h"),
+      { type: "createCharacter", by: gm, data: { ...blankCharacter("Ann"), treasonStars: 4, clonesRemaining: 0 } },
+      { type: "createCharacter", by: gm, data: { ...blankCharacter("Ben"), treasonStars: 5 } },
+    );
+    const all = reports(s, new Clock(0), 0);
+    const top = topline(all);
+    expect(top.map((r) => r.id)).toEqual(["lastClone:c1", "flags"]);
+    expect(top.find((r) => r.id === "flags")?.text).toBe("Over 3 flags: Ann (4), Ben (5).");
+    expect(all.map((r) => r.id)).toEqual(expect.arrayContaining(["condition:c1", "condition:c2", "events", "npcs", "phase"]));
+    expect(top.length).toBeLessThanOrEqual(5);
+  });
+});
+
+describe("Quick start", () => {
+  it("fills the team, sector and mission from nothing; the engine still leads; nothing is issued", async () => {
+    let s = createGameState("qs");
+    const submit = (a: Action) => {
+      const r = apply(s, a);
+      if (r.ok) s = r.state;
+      return Promise.resolve(r.ok);
+    };
+    await quickStart({ state: s, submit, players: ["p1", "p2"], rerender: () => undefined, current: () => s });
+    expect(Object.values(s.characters).map((c) => c.owner)).toEqual(["p1", "p2"]);
+    expect(s.sector).toBeDefined();
+    expect(s.mission?.issued).toBe(false);
+    expect(s.mission?.slots.some((x) => x.characterId === "c2")).toBe(true);
+    expect(assistLevels(s)).toMatchObject({ team: "lead", sector: "lead", mission: "lead" });
+    expect(ideas(s, new Clock(0), 0).map((i) => i.id)).toContain("toBriefing");
+  });
+});

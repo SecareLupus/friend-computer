@@ -2,6 +2,7 @@ import type { CharacterId } from "./character.js";
 import { Expander, validGrammar, type ExpandTrace, type Grammar } from "./grammar.js";
 import { HALLWAY_WIDTHS, type Floor, type HallwayKind, type Sector, type Subsector } from "./map.js";
 import { RngCursor } from "./rng.js";
+import { assistLevels } from "./assist.js";
 import type { GameState } from "./state.js";
 import type { Action, ContentEventBody } from "./types.js";
 
@@ -88,8 +89,6 @@ export interface EventsState {
   readonly pack?: EventPack;
   /** Percent chance a random event delivers a pending objective (D23: default 33). */
   readonly deliveryChance: number;
-  /** Stock new floors automatically. */
-  readonly autoStock: boolean;
   /** The current on-demand proposal, and pick-from-3 options for it. */
   readonly drawn?: EventCard;
   readonly options?: readonly EventCard[];
@@ -100,7 +99,7 @@ export interface EventsState {
   readonly nextId: number;
 }
 
-export const FIRST_EVENTS: EventsState = { deliveryChance: DEFAULT_DELIVERY_CHANCE, autoStock: true, stocked: {}, log: [], nextId: 1 };
+export const FIRST_EVENTS: EventsState = { deliveryChance: DEFAULT_DELIVERY_CHANCE, stocked: {}, log: [], nextId: 1 };
 const MAX_LOG = 200;
 const MAX_TEXT = 4000;
 
@@ -199,6 +198,8 @@ export interface DrawContext {
   readonly objectiveSlotId?: string;
   /** Allow a random delivery (on-demand draws; not stocking). */
   readonly mayDeliver: boolean;
+  /** Make the event about this Troubleshooter (`{my_name}`). */
+  readonly aboutId?: CharacterId;
 }
 
 /** Undelivered "found in play" objectives of an issued mission. */
@@ -257,7 +258,8 @@ export function drawEvent(rng: RngCursor, ctx: DrawContext, id: string, excludeS
   }
   // Who it's about: the objective's owner, else a random Troubleshooter with a player.
   const owned = Object.values(state.characters).filter((c) => c.owner !== undefined);
-  const about = objective?.characterId !== undefined ? state.characters[objective.characterId] : owned[rng.int(0, Math.max(0, owned.length - 1))];
+  const forced = ctx.aboutId !== undefined ? state.characters[ctx.aboutId] : undefined;
+  const about = objective?.characterId !== undefined ? state.characters[objective.characterId] : (forced ?? owned[rng.int(0, Math.max(0, owned.length - 1))]);
   const names = Object.values(state.characters).map((c) => c.name.split("-")[0] ?? c.name);
   const citizen = `${names[rng.int(0, Math.max(0, names.length - 1))] ?? "Pat"}-R-${state.sector?.code ?? "ABC"}-${String(rng.int(1, 6))}`;
   const inputs: Record<string, string> = {
@@ -288,7 +290,7 @@ export function drawEvent(rng: RngCursor, ctx: DrawContext, id: string, excludeS
     ...(ctx.subsectorId !== undefined && { subsectorId: ctx.subsectorId }),
     gm,
     ...(players !== undefined && players !== "" && { players }),
-    ...(about !== undefined && (isPrivate || objective !== undefined) && { characterId: about.id }),
+    ...(about !== undefined && (isPrivate || objective !== undefined || forced !== undefined) && { characterId: about.id }),
     private: isPrivate,
     ...(spec.npc !== undefined && { npcRoleId: spec.npc }),
     ...(objective !== undefined && { objectiveSlotId: objective.id }),
@@ -322,14 +324,14 @@ export function stockFloor(rng: RngCursor, state: GameState, pack: EventPack, su
 }
 
 /**
- * After a floor appears or changes: stock floors without events (when auto-stock is on and
- * a pack is loaded); on a re-roll, keep the events of locked rooms that still exist.
+ * After a floor appears or changes: stock floors without events (when the Pacing area is
+ * at Lead, D24, and a pack is loaded); on a re-roll, keep the events of locked rooms.
  */
 export function restock(state: GameState, change: "generated" | "moved" | "rerolled", subId?: string): GameState {
   const ev = state.events;
   const pack = ev.pack;
   const sector = state.sector;
-  if (!pack || !ev.autoStock || !sector) return state;
+  if (!pack || !sector || assistLevels(state).pacing !== "lead") return state;
   const rng = new RngCursor(state.rng);
   let stocked = { ...ev.stocked };
   let nextId = ev.nextId;
@@ -379,7 +381,7 @@ export function applyEventAction(state: GameState, action: EventAction): { state
   if (action.type === "setEventOptions") {
     const c = action.deliveryChance;
     if (c !== undefined && (!Number.isInteger(c) || c < 0 || c > 100)) return "delivery chance is a percentage";
-    return updated(withEvents({ ...ev, ...(c !== undefined && { deliveryChance: c }), ...(typeof action.autoStock === "boolean" && { autoStock: action.autoStock }) }), "options");
+    return updated(withEvents({ ...ev, ...(c !== undefined && { deliveryChance: c }) }), "options");
   }
   const pack = ev.pack;
   if (!pack) return "load an event pack first";
@@ -389,10 +391,20 @@ export function applyEventAction(state: GameState, action: EventAction): { state
       const rng = new RngCursor(state.rng);
       const where = resolveWhere(rng, state.sector, action.where);
       if (typeof where === "string") return where;
+      if (action.characterId !== undefined && !state.characters[action.characterId]) return `no character ${action.characterId}`;
       if (action.kinds !== undefined && !action.kinds.every((k) => EVENT_KINDS.includes(k))) return "unknown event kind";
       const card = drawEvent(
         rng,
-        { state, pack, where, ...(sub && { subsectorId: sub.id }), ...(action.kinds && { kinds: action.kinds }), ...(action.objectiveSlotId !== undefined && { objectiveSlotId: action.objectiveSlotId }), mayDeliver: true },
+        {
+          state,
+          pack,
+          where,
+          ...(sub && { subsectorId: sub.id }),
+          ...(action.kinds && { kinds: action.kinds }),
+          ...(action.objectiveSlotId !== undefined && { objectiveSlotId: action.objectiveSlotId }),
+          ...(action.characterId !== undefined && { aboutId: action.characterId }),
+          mayDeliver: action.characterId === undefined,
+        },
         `e${String(ev.nextId)}`,
       );
       if (typeof card === "string") return card;

@@ -18,6 +18,7 @@ import { sectorPanel } from "./map-view.js";
 import { missionPanel } from "./mission-view.js";
 import { npcPanel } from "./npc-view.js";
 import { eventsPanel } from "./events-view.js";
+import { clock, feedPanel, hintsFor, type FeedContext } from "./feed.js";
 import { debriefPanel } from "./debrief-view.js";
 import { characterControls, characterStatus, combatPanel, requestCards, type PlayContext } from "./play-view.js";
 import { prefillRequest, requestForm, rollCards } from "./rolls-view.js";
@@ -86,11 +87,16 @@ const link = new ServerLink({
     state = next;
     $("#game-dir").textContent = gameDir;
     for (const e of events) appendLog(e);
+    clock.note(events, Date.now());
     render();
     vtt?.sendMirror(projectMirror(next, playerIds()));
     if (events.length > 0) vtt?.deliver(events).catch((error: unknown) => console.error("VTT delivery failed", error));
   },
 });
+// Time-based ideas (lulls, spotlight, the session clock) need a redraw now and then.
+setInterval(() => {
+  if (state) $("#feed").replaceChildren(feedPanel(feedContext(state)));
+}, 30000);
 // Actions from Foundry arrive already stamped by the GM's Foundry client (adapter rule 1).
 vtt?.connect((action) => link.submit(action));
 
@@ -141,13 +147,20 @@ function playContext(s: GameState): PlayContext {
   };
 }
 
+function feedContext(s: GameState): FeedContext {
+  return { state: s, submit, players: users.filter((u) => !u.isGM).map((u) => u.id), rerender: render, current: () => state ?? s };
+}
+
 function renderPlay(s: GameState): void {
   const ctx = playContext(s);
-  $("#run").replaceChildren(runPanel(s, users, (a) => void submit(a), showError));
-  $("#sector").replaceChildren(sectorPanel(s, (a) => void submit(a)));
-  $("#mission").replaceChildren(missionPanel(s, submit, showError));
-  $("#events").replaceChildren(eventsPanel(s, (a) => void submit(a)));
-  $("#npcs").replaceChildren(npcPanel(s, (a) => void submit(a)));
+  const feed = feedContext(s);
+  $("#feed").replaceChildren(feedPanel(feed));
+  $("#hints-rulings").replaceChildren(hintsFor(feed, "rulings"));
+  $("#run").replaceChildren(hintsFor(feed, "team"), runPanel(s, users, (a) => void submit(a), showError));
+  $("#sector").replaceChildren(hintsFor(feed, "sector"), sectorPanel(s, (a) => void submit(a)));
+  $("#mission").replaceChildren(hintsFor(feed, "mission"), missionPanel(s, submit, showError));
+  $("#events").replaceChildren(hintsFor(feed, "pacing"), eventsPanel(s, (a) => void submit(a)));
+  $("#npcs").replaceChildren(hintsFor(feed, "people"), npcPanel(s, (a) => void submit(a)));
   $("#debrief").replaceChildren(debriefPanel(s, (a) => void submit(a)));
   $("#creation").replaceChildren(creationPanel(s.creation, users, (a) => void submit(a), showError));
   $("#combat").replaceChildren(combatPanel(ctx, showError));
