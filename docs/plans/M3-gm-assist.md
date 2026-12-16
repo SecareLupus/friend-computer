@@ -1,6 +1,6 @@
 # M3 — GM assist: as much or as little help as the GM wants
 
-Status: **Phases A–C built** (on branch `m3-gm-assist`); D–F to come. Nothing here is built yet.
+Status: **built** (Phases A–F, on branch `m3-gm-assist`). Nothing here is built yet.
 
 ## Goal
 
@@ -332,9 +332,75 @@ that draws a filtered event from the same tables (extends D23):
 6. Blank or hand-edited missions; hand-written events and NPCs; the room-list editor; the
    scene opt-out.
 
+**Phase D done.** As built:
+- **Missions:**
+  - "Start a blank mission" (`newMission`) makes a mission with only its name. It draws the
+    patron, target and sector names a generated mission would have, so Suggest can use them
+    later.
+  - `addMissionSlot` adds a section (players or GM only) or an objective. An objective
+    has: team or one Troubleshooter; public or secret; at the briefing or found in play;
+    and an optional bait note, which needs one Troubleshooter and "found in play".
+    Briefing-time objectives can't be added after issue.
+  - `removeMissionSlot` takes the objective's bait note with it. `moveMissionSlot`
+    reorders. `editMissionSlot` gained title, visibility and delivery.
+  - **Suggest** on a hand-written slot borrows a template from the loaded pack: a
+    section with the same title, then one sharing a word ("objective", "goal", "task" and
+    "orders" count as "briefing"), then any section for the same audience except the name.
+    Objectives use a spec of the same visibility and scope. The console loads the
+    standard pack first if none is loaded. Re-rolls now need only the loaded pack to
+    contain the slot's rules, not the pack the mission came from.
+- **Events:** "Write an event by hand" (`writeEvent`): title, kind, GM text, players'
+  line, everyone or one player.
+  - Placed in a room or hallway on the team's floor, it is stocked there with a map
+    marker. Unplaced, it waits in "Your unplaced events" to run whenever.
+  - Editing, running and discarding events no longer need an event pack. Re-roll on a
+    hand-written event draws from the pack (Suggest).
+- **NPCs:** "Add a blank NPC" (`createNpc`): name, kind, role, clearance. Each empty field
+  shows **Suggest**, which re-rolls that field.
+- **Sectors:**
+  - "Blank sector" (`newSector`) with 1–12 empty subsectors.
+  - The **room-list editor** (`setSubsectorRooms`) edits a subsector's name, its rooms
+    (add, remove, change type) and its links. Links are written on both sides. Save
+    either keeps the list only, or saves and lays the floor out again; locked rooms stay
+    put.
+  - Clicking a room on the map now **selects** it (it used to toggle the lock). The
+    selected room can be renamed, retyped, given a clearance, made secret, and locked
+    (`editRoom`).
+- **Your own maps:** "Manage Foundry scenes" (`setVttOptions`, state v10) off means no map
+  goes to the VTT, so Foundry's Scenes are left alone.
+- **Touched:** all of these count as building by hand in their area (Mission, Pacing,
+  People, Sector).
+
 ### Phase E — grid editor
 7. Grid editing of any floor, with validation warnings. Foundry scenes are rebuilt from the
    edited floor, as now.
+
+**Phase E done.** As built:
+- **Engine:** `setFloor` replaces a subsector's floor, checked for shape. Rows must match
+  the size and contain only rock, hallway and passage characters. Ids must be unique,
+  rooms must have known types, and doors, hallways and ducts must be well formed.
+  Size is 8–400 squares, and full-scale blocks keep their size. The room list follows
+  the floor.
+- **Warnings** (`checkFloor`) never block a save:
+  - rooms off the edge or overlapping;
+  - doors not on a wall between two spaces;
+  - vents outside their room;
+  - ducts that don't join two rooms;
+  - rooms that can't be reached on foot even through secret doors.
+- **Console** (`grid-editor.ts`): "Edit in the grid editor" on any floor, or "Draw this
+  floor in the grid editor" on a subsector with none (blank 60 × 40). Edits happen on a
+  local draft; Save sends the floor, and "Close without saving" drops it.
+  - **Tools:** select and drag rooms or select doors; draw a room (drag, at least 2 × 2);
+    paint hallway, secret passage (a–z) or rock; doors (click a wall to place one, click
+    again to remove it, or choose another kind to change it); set a vent; a duct between
+    two rooms.
+  - **Side panel:** the selected room's name, type, clearance, position and size,
+    secret, deadzone, lock and delete; the selected door's kind, clearance and length;
+    hallway records (kind, add, remove, secret with its passage letter, which events and
+    reveals use); ducts. The floor can be resized.
+- **Foundry:** a resized floor resizes the Scene before its walls are rewritten, because
+  walls past the old edge are refused. A client without a canvas throws while redrawing,
+  so the resize is never fatal.
 
 ### Phase F — play-throughs
 8. `npm run e2e` gains two runs:
@@ -344,17 +410,48 @@ that draws a filtered event from the same tables (extends D23):
    - **Hand GM:** everything hand-made, including a grid-edited floor, with every area
      pinned Quiet; check that no suggestion appears unasked.
 
+**Phase F done.** As built:
+- `e2e/lib.mjs` is the shared harness. `npm run e2e` now runs `play-through.mjs`,
+  `unprepared.mjs` and `by-hand.mjs` in turn, each with a fresh game.
+- **Two new ideas,** so the feed alone can carry a mission:
+  - "Ready to run: … → Run it" for the drawn card.
+  - "… happens in X → Take the team to X" when the current beat's place is on another
+    floor. The team then finds the prepared floor as previewed.
+- **Unprepared GM:**
+  - Every area leads.
+  - Quick start makes Troubleshooters for both players, a sector and a mission with 9
+    beats, and the levels stay at Lead.
+  - Then 15–17 feed clicks (Advance, Issue, Run it, Take the team to…) reach Debriefing.
+    Advancing never posts an event; running one does. The floor the team was taken to
+    matches its obligation's preview. Nothing arrives while the GM does nothing.
+  - In the first leg, a GM-controlled Troubleshooter at Most Wanted queues an IntSec
+    event, and a hopeless roll queues the Computer's correction and shows the consequence
+    table with starred suggestions.
+- **Hand GM:** every area pinned Quiet. After each of these steps, no idea, obligation,
+  inline hint, queued event or star appears:
+  - two Troubleshooters made in the editor;
+  - a blank sector built from a room list and laid out;
+  - a room drawn in the grid editor on a grown floor and saved despite the reachability
+    warning, with Foundry's walls updating;
+  - a blank mission with hand-written slots, Suggest on one, and the bait note reaching
+    its player;
+  - a hand-written event in a room: map marker, run, and the players' line posted;
+  - a blank NPC with Suggest on a field;
+  - beats outlined on request with nothing prepared until "Prepare an event";
+  - Difficulty Suggest and the oracle;
+  - scene management off: moving the team makes no Scene.
+
 ## Exit criteria
-- [ ] A GM with nothing prepared gets a playable mission running in Foundry by following
+- [x] A GM with nothing prepared gets a playable mission running in Foundry by following
       the feed alone.
-- [ ] A GM who builds everything never sees an unasked suggestion, and can ask in every
+- [x] A GM who builds everything never sees an unasked suggestion, and can ask in every
       area.
-- [ ] Levels follow each area's state, and pins override them.
-- [ ] Obligations name their point, and doing nothing means acceptance; nothing reaches
+- [x] Levels follow each area's state, and pins override them.
+- [x] Obligations name their point, and doing nothing means acceptance; nothing reaches
       players unless the GM acts.
-- [ ] The most important state reports are always visible; every report is reachable.
-- [ ] Any floor can be edited in the grid editor.
-- [ ] `npm test` and both play-throughs pass.
+- [x] The most important state reports are always visible; every report is reachable.
+- [x] Any floor can be edited in the grid editor.
+- [x] `npm test` and both play-throughs pass.
 
 ## Resolved questions
 1. **Granularity:** per area, Auto by default, with pins.

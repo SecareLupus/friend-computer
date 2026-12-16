@@ -78,6 +78,16 @@ you've built nothing there, **helps** once you have, and stays **quiet** when yo
   spotlight.
 - **State:** the most important facts on top, the rest one click away.
 
+Everything can also be **built by hand**:
+- a blank mission, section by section and objective by objective (with bait notes);
+- events written and placed on the map, or kept to run whenever;
+- blank NPCs;
+- a blank sector built from room lists;
+- any floor redrawn in the **grid editor**.
+
+Wherever a field is empty, **Suggest** fills it on request. If you draw your own maps in
+Foundry, turn off "Manage Foundry scenes".
+
 **Beats** outline the mission with target times. Advancing one moves the mission's phase
 and readies its prepared event. Failed rolls bring up a consequence table, The
 Computer's die prepares a correction, and the **Oracle** answers open questions for you
