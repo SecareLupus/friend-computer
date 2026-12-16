@@ -6,6 +6,7 @@ import { randomTeam, validRandomTables } from "./random.js";
 import { RngCursor } from "./rng.js";
 import { applyRunAction } from "./run.js";
 import { applySectorAction } from "./sector-actions.js";
+import { applyMissionAction } from "./mission.js";
 import { applyConsequence, applyRollEffect, type CharacterLog } from "./consequences.js";
 import { rollNodeDice } from "./node.js";
 import { applyRollAction, redactRoll } from "./roll.js";
@@ -141,6 +142,19 @@ export function apply(state: GameState, action: Action): ApplyResult {
       if (action.type === "closeMoxie") ({ state: s, log } = applyRollEffect(s, step.roll));
       const content: ContentEventBody[] = [{ type: "rollUpdated", by: action.by, audience, change: action.type, roll: redactRoll(step.roll) }];
       return emit(s, content, log);
+    }
+    case "setMissionPack":
+    case "generateMission":
+    case "rerollMissionSlot":
+    case "offerMissionOptions":
+    case "pickMissionOption":
+    case "editMissionSlot":
+    case "rerollMission":
+    case "issueMission":
+    case "clearMission": {
+      const step = applyMissionAction(state, action);
+      if (typeof step === "string") return fail(step);
+      return emit(step.state, step.content, []);
     }
     case "generateSector":
     case "clearSector":

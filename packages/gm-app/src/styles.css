@@ -71,3 +71,10 @@ svg.sector .chunk.pending .chunk-frame { stroke-dasharray: 8 6; fill: rgba(80, 1
 svg.sector .chunk.current .chunk-frame { stroke: #e0b040; stroke-width: 4; }
 svg.sector .chunk-label { fill: #bcd; font-size: 16px; pointer-events: none; }
 svg.sector svg.floor { background: none; }
+ul.slots { list-style: none; padding-left: 0; display: grid; gap: 0.5rem; }
+ul.slots li.slot { border: 1px solid var(--border, #444); border-radius: 4px; padding: 0.4rem; }
+ul.slots li.slot.locked { border-color: #e0b040; }
+ul.slots .slot-head { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; margin-bottom: 0.3rem; }
+ul.slots textarea { width: 100%; }
+ul.slots .badge { background: #a04; color: #fff; border-radius: 3px; padding: 0 0.3rem; font-size: 0.75rem; }
+ol.options li { margin: 0.2rem 0; }

@@ -381,17 +381,64 @@ try {
     await popup.locator("#sector button", { hasText: "New sector" }).click();
     await popup.waitForSelector("#sector svg.sector .chunk.current", { timeout: 15000 });
     await p2.page.waitForFunction(() => { const s = game.scenes.find((x) => x.active); return s && String(s.getFlag("friend-computer", "map")).endsWith("/full") && s.walls.size > 0; }, null, { timeout: 30000 });
-    const parts = await p2.page.evaluate(() => Object.keys(game.scenes.find((x) => x.active).getFlag("friend-computer", "parts")).length);
+    const parts = await p2.page.evaluate(() => Object.keys(game.scenes.find((x) => x.active).getFlag("friend-computer", "parts") ?? {}).length);
     const generated = await popup.locator("#sector svg.sector .chunk:not(.pending)").count();
     if (parts !== generated) throw new Error(`scene has ${parts} blocks, console ${generated}`);
     return `${parts} blocks in the Scene`;
   });
   await step("full scale: the team moves to a far block; only new blocks are added to the same Scene", async () => {
-    const before = await p2.page.evaluate(() => { const s = game.scenes.find((x) => x.active); return { id: s.id, parts: Object.keys(s.getFlag("friend-computer", "parts")).length }; });
+    const before = await p2.page.evaluate(() => { const s = game.scenes.find((x) => x.active); return { id: s.id, parts: Object.keys(s.getFlag("friend-computer", "parts") ?? {}).length }; });
     await popup.locator("#sector svg.sector .chunk.pending").first().dispatchEvent("click");
-    await p2.page.waitForFunction((b) => { const s = game.scenes.find((x) => x.active); return s.id === b.id && Object.keys(s.getFlag("friend-computer", "parts")).length > b.parts; }, before, { timeout: 30000 });
-    const after = await p2.page.evaluate(() => Object.keys(game.scenes.find((x) => x.active).getFlag("friend-computer", "parts")).length);
+    await p2.page.waitForFunction((b) => { const s = game.scenes.find((x) => x.active); return s.id === b.id && Object.keys(s.getFlag("friend-computer", "parts") ?? {}).length > b.parts; }, before, { timeout: 30000 });
+    const after = await p2.page.evaluate(() => Object.keys(game.scenes.find((x) => x.active).getFlag("friend-computer", "parts") ?? {}).length);
     return `${before.parts} → ${after} blocks`;
+  });
+  // --- Missions (M2 Phase C) ---------------------------------------------------------------------
+  await step("GM generates a mission; every section and each Troubleshooter's objective is a slot", async () => {
+    await popup.locator("#mission button", { hasText: "Generate a mission" }).click();
+    // 11 sections, 2 team objectives, then each Troubleshooter's public and secret objectives.
+    await popup.waitForFunction(() => document.querySelectorAll("#mission li.slot").length >= 20, null, { timeout: 15000 });
+    return `${await popup.locator("#mission li.slot").count()} slots`;
+  });
+  await step("GM locks one slot, re-rolls everything else, then picks a complication from three", async () => {
+    const mission = popup.locator("#mission li.slot", { hasText: "Mission" }).filter({ hasNotText: "Mission name" }).first();
+    const kept = await mission.locator("textarea").inputValue();
+    await mission.locator("button", { hasText: "Lock" }).click();
+    await popup.waitForSelector("#mission li.slot.locked", { timeout: 10000 });
+    await popup.locator("#mission button", { hasText: "Re-roll everything not locked" }).click();
+    await popup.waitForTimeout(500);
+    const after = await popup.locator("#mission li.slot.locked textarea").inputValue();
+    if (after !== kept) throw new Error("locked slot changed");
+    const comp = popup.locator("#mission li.slot", { hasText: "Complication" }).first();
+    await comp.locator("button", { hasText: "Pick from 3" }).click();
+    await popup.waitForSelector("#mission ol.options li", { timeout: 10000 });
+    const choice = (await popup.locator("#mission ol.options li").nth(1).innerText()).replace(/^Use\s*/, "").trim();
+    await popup.locator("#mission ol.options li").nth(1).locator("button").click();
+    await popup.waitForFunction((c) => [...document.querySelectorAll("#mission li.slot textarea")].some((t) => t.value === c), choice, { timeout: 10000 });
+  });
+  await step("GM issues it: briefing and public objectives in chat, none of the GM-only or secret text; secret objectives arrive privately", async () => {
+    const value = (title) => popup.locator("#mission li.slot", { hasText: title }).first().locator("textarea").inputValue();
+    const complication = await value("Complication");
+    const benSecret = await value("Personal: Ben");
+    const benOrders = await value("Orders: Ben");
+    const cardsBefore = await p2.page.evaluate(() => game.messages.contents.filter((m) => m.content.includes("fc-briefing")).length);
+    await popup.locator("#mission button", { hasText: "Issue to players" }).click();
+    await p2.page.waitForFunction((n) => game.messages.contents.filter((m) => m.content.includes("fc-briefing")).length > n, cardsBefore, { timeout: 10000 });
+    const card = await p2.page.evaluate(() => {
+      const div = document.createElement("div");
+      div.innerHTML = game.messages.contents.filter((m) => m.content.includes("fc-briefing")).at(-1).content;
+      return div.textContent;
+    });
+    if (card.includes(complication.slice(0, 30))) throw new Error("GM-only complication in the briefing");
+    if (!card.includes("Team objectives") || !card.includes(benOrders.slice(0, 20))) throw new Error(`public objectives missing from the briefing: ${card}`);
+    if (card.includes(benSecret.slice(0, 20))) throw new Error("a secret objective is in the briefing");
+    // Ben's public objectives are on his public sheet, visible to Player2 too.
+    await p2.page.waitForFunction((t) => game.actors.some((a) => a.system.json?.includes(t)), benOrders.slice(0, 20), { timeout: 10000 });
+    await p3.page.waitForFunction((t) => document.body.innerText.includes(t.slice(0, 20)), benSecret, { timeout: 10000 });
+    const p2Text = await p2.page.evaluate(() => document.body.innerText + JSON.stringify([...game.messages].map((m) => m.content)) + JSON.stringify([...game.actors].map((a) => a.toObject())));
+    if (p2Text.includes(benSecret.slice(0, 20))) throw new Error("Ben's secret objective reached Player2");
+    if (await popup.locator("#mission button", { hasText: "Issue to players" }).count()) throw new Error("issue offered twice");
+    return benSecret.slice(0, 60);
   });
   await step("final check: no secret in any Foundry document on either player's client", async () => {
     await noLeak(p3.page, P3_NAME, ["PURGE", "Pyrokinesis"]);

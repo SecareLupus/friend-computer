@@ -113,7 +113,8 @@ export interface GearItem {
 /** The naughty side (p17). Only the owning player and the GM ever see it (D5). */
 export interface SecretSide {
   readonly society?: string;
-  readonly secretObjective?: string;
+  /** Secret objectives: society missions, secret orders, things they shouldn't have or know. */
+  readonly objectives?: readonly string[];
   readonly mutantPower?: string;
   readonly treasonousGear: readonly GearItem[];
   readonly evidence: readonly string[];
@@ -143,7 +144,8 @@ export interface Character {
   readonly treasonStars: number;
   readonly xp: number;
   readonly buttons: { readonly violence: readonly string[]; readonly treason: readonly string[] };
-  readonly missionObjective?: string;
+  /** Public objectives, from the Computer, the briefing or the team's mission (D10). */
+  readonly objectives?: readonly string[];
   /** Assigned equipment: legal, public. */
   readonly gear: readonly GearItem[];
   readonly secret: SecretSide;
@@ -224,7 +226,7 @@ export function validateCharacterData(input: unknown): CharacterData | string {
   const c = input;
   const known = new Set([
     "owner", "name", "clearance", "sector", "cloneNumber", "clonesRemaining", "mbd", "stats", "skills", "moxie",
-    "wounds", "treasonStars", "xp", "buttons", "missionObjective", "gear", "secret", "losingIt", "throttled", "serviceGroup",
+    "wounds", "treasonStars", "xp", "buttons", "objectives", "gear", "secret", "losingIt", "throttled", "serviceGroup",
   ]);
   const unknown = Object.keys(c).find((k) => !known.has(k));
   if (unknown !== undefined) return `unknown character field: ${unknown}`;
@@ -250,7 +252,7 @@ export function validateCharacterData(input: unknown): CharacterData | string {
   if (!isRecord(c.buttons) || !isTextList(c.buttons.violence) || !isTextList(c.buttons.treason)) {
     return "buttons must have violence and treason lists";
   }
-  if (c.missionObjective !== undefined && !isText(c.missionObjective, MAX_TEXT)) return "missionObjective too long";
+  if (c.objectives !== undefined && !isTextList(c.objectives)) return "objectives must be a list of short texts";
   if (c.serviceGroup !== undefined && (!isText(c.serviceGroup, 100) || c.serviceGroup.trim() === "")) return "serviceGroup must be 1–100 characters";
   if (c.losingIt !== undefined && (!isText(c.losingIt, MAX_TEXT) || c.losingIt.trim() === "")) return "losingIt must name a button";
   if (c.throttled !== undefined && !isInt(c.throttled, 0, CLEARANCES.length)) return "throttled must be a small non-negative integer";
@@ -258,13 +260,14 @@ export function validateCharacterData(input: unknown): CharacterData | string {
   if (typeof gear === "string") return gear;
   if (!isRecord(c.secret)) return "secret must be an object";
   const s = c.secret;
-  for (const k of ["society", "secretObjective", "mutantPower"] as const) {
+  if (s.objectives !== undefined && !isTextList(s.objectives)) return "secret.objectives must be a list of short texts";
+  for (const k of ["society", "mutantPower"] as const) {
     if (s[k] !== undefined && !isText(s[k], MAX_TEXT)) return `secret.${k} too long`;
   }
   const treasonousGear = gearList(s.treasonousGear, "secret.treasonousGear");
   if (typeof treasonousGear === "string") return treasonousGear;
   if (!isTextList(s.evidence) || !isTextList(s.favours)) return "secret.evidence and secret.favours must be lists";
-  const secretKnown = new Set(["society", "secretObjective", "mutantPower", "treasonousGear", "evidence", "favours"]);
+  const secretKnown = new Set(["society", "objectives", "mutantPower", "treasonousGear", "evidence", "favours"]);
   const unknownSecret = Object.keys(s).find((k) => !secretKnown.has(k));
   if (unknownSecret !== undefined) return `unknown secret field: ${unknownSecret}`;
   return c as unknown as CharacterData;

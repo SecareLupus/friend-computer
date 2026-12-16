@@ -91,10 +91,10 @@ describe("runs (D22)", () => {
       treasonStars: 3,
       xp: 450,
       mbd: "teamLeader" as const,
-      missionObjective: "Find the thing",
+      objectives: ["Find the thing"],
       wounds: { hurt: true, injured: false, maimed: false, dead: false },
       gear: [{ id: "g1", name: "Laser", level: 1, kind: "weapon" as const }],
-      secret: { society: "PURGE", secretObjective: "Blow it up", treasonousGear: [], evidence: [], favours: ["a spare laser"] },
+      secret: { society: "PURGE", objectives: ["Blow it up"], treasonousGear: [], evidence: [], favours: ["a spare laser"] },
     };
     let s = run(createGameState("n"), { type: "createCharacter", by: gm, data: ann }, { type: "startCombat", by: gm, combatants: [{ characterId: "c1" }] });
     s = run(s, { type: "startNextRun", by: gm });
@@ -103,7 +103,7 @@ describe("runs (D22)", () => {
     const c = s.characters.c1!;
     expect(c).toMatchObject({ cloneNumber: 1, clonesRemaining: 5, moxie: 8, treasonStars: 0, xp: 450, wounds: { hurt: false } });
     expect(c).not.toHaveProperty("mbd");
-    expect(c).not.toHaveProperty("missionObjective");
+    expect(c).not.toHaveProperty("objectives");
     expect(c.secret).toEqual({ society: "PURGE", treasonousGear: [], evidence: [], favours: ["a spare laser"] });
     expect(c.gear).toHaveLength(1);
   });

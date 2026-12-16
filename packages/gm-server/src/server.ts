@@ -35,6 +35,15 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
+/**
+ * The console needs the loaded mission pack's name and sections, not its grammar (the
+ * engine expands it). Leaving the grammar out keeps updates small with a big imported pack.
+ * Delta updates are a later step (M2 plan).
+ */
+export function forConsole(state: GameState): GameState {
+  return state.missionPack ? { ...state, missionPack: { ...state.missionPack, grammar: {} } } : state;
+}
+
 const MAX_MESSAGE_BYTES = 1_000_000;
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -57,7 +66,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
   const send = (ws: WebSocket, message: ServerMessage) => ws.send(JSON.stringify(message));
   const update = (state: GameState, events: readonly GameEvent[]): ServerMessage => ({
     type: "update",
-    state,
+    state: forConsole(state),
     events,
     gameDir: options.gameDir,
   });

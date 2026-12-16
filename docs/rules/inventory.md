@@ -122,7 +122,7 @@ Page numbers are the book's printed page numbers.
 
 | Mechanic | Rule (paraphrased) | Pages | Module | M | Notes |
 |---|---|---|---|---|---|
-| Mission phases | Alert, Briefing, MBD assignment, Outfitting, Mission, Debriefing | 14 | `mission` ✅ | M2 | Generator target (D10) |
+| Mission phases | Alert, Briefing, MBD assignment, Outfitting, Mission, Debriefing | 14 | `mission` ✅ | M2 | Generator (D10) ✅: briefing and secret objectives issued from the console |
 | Secret objective | Reward on success, penalties on failure | 13, 26 | `debrief` | M2 | ✋ penalty mix |
 | Troubleshooter of the Weekcycle | Debriefing vote; winner gets XP, Moxie, −1 flag, +1 clone, +1 UP | 13, 26 | `debrief` | M2 | Vote differs: p13 each votes for someone else, GM breaks ties; p26 open vote per Troubleshooter, all tied get the award. **D20:** GM breaks ties, and may award all tied ✋ |
 | Upgrade Points | Earned at debriefing (not if dead-dead): +1 reached debriefing, +1 objective met, +1 Weekcycle. Spend only at debriefing, unspent carry over: Stat +1 = 3, Skill +1 = 1 (max 5), clone = 1 | 26 | `debrief` | M2 | The book's "1–3 UP" is the sum of these awards |

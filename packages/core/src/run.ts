@@ -42,9 +42,9 @@ export interface RunStep {
 
 /** Per-run state reset (D22): fresh clones, full Moxie, no wounds, flags or objectives. Gear stays. */
 export function freshForRun(c: Character, clonesPerMission: number): Character {
-  const { losingIt: _l, throttled: _t, missionObjective: _m, mbd: _b, ...rest } = c;
+  const { losingIt: _l, throttled: _t, objectives: _m, mbd: _b, ...rest } = c;
   void [_l, _t, _m, _b];
-  const { secretObjective: _o, ...secret } = c.secret;
+  const { objectives: _o, ...secret } = c.secret;
   void _o;
   return {
     ...rest,

@@ -101,6 +101,9 @@ Its content is drawn from Paranoia XP books and partly AI-generated, so:
 - Its content is treated as a **user-supplied pack**, never shipped by us.
 - The importer can exclude entries flagged as AI-generated.
 - Grammars are rewritten for Perfect Edition (secret societies, service groups, etc.).
+- As built (M2 Phase C): the importer reads the generator's data as JSON and never runs
+  it; its AI-written choices are recognised by a hash of their text, so none of that text
+  is in this repository.
 
 ## D11 — Bring-your-own books for RAG
 

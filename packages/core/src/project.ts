@@ -4,6 +4,7 @@ import { publicSeat, type CreationState } from "./creation.js";
 import type { Accusation, FavourRequest, PowerUse } from "./consequences.js";
 import { redactRoll, type RollView } from "./roll.js";
 import { publicFloor, type Floor } from "./map.js";
+import { briefingOf, type MissionBriefing } from "./mission.js";
 import type { GameState } from "./state.js";
 import type { PlayerId } from "./types.js";
 
@@ -32,6 +33,8 @@ export interface PlayerView {
   /** This player's own open power uses and favour requests. */
   readonly powerUses: readonly PowerUse[];
   readonly favours: readonly FavourRequest[];
+  /** The issued mission's players' sections (D10). */
+  readonly briefing?: MissionBriefing;
 }
 
 /** What a VTT's GM client needs to keep its mirror current. */
@@ -121,6 +124,7 @@ export function projectForPlayer(state: GameState, playerId: PlayerId): PlayerVi
     accusations: state.accusations.filter((a) => !a.private || ownedIds.has(a.accuserId)),
     powerUses: state.powerUses.filter((u) => ownedIds.has(u.characterId)),
     favours: state.favours.filter((f) => ownedIds.has(f.characterId)),
+    ...(state.mission?.issued === true && { briefing: briefingOf(state.mission, state.characters) }),
   };
 }
 

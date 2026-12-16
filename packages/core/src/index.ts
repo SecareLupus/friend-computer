@@ -25,6 +25,8 @@ export * from "./run.js";
 export * from "./map.js";
 export * from "./floor.js";
 export * from "./sector-actions.js";
+export * from "./grammar.js";
+export * from "./mission.js";
 export * from "./consequences.js";
 export * from "./wounds.js";
 export { createGameState, migrateState, SCHEMA_VERSION, type GameState, type GateState } from "./state.js";

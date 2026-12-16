@@ -116,9 +116,9 @@ async function syncScene(m: Mirror): Promise<void> {
     await scene.createEmbeddedDocuments("Drawing", write.flatMap((p) => p.drawings));
   }
   if (stale.size > 0) {
-    const parts = Object.fromEntries(plan.parts.map((p) => [p.id, p.signature]));
-    await scene.update({ [`flags.${SYSTEM_ID}.-=parts`]: null });
-    await scene.update({ [`flags.${SYSTEM_ID}.parts`]: parts });
+    // Flag updates merge: drop removed parts by key, then write the current signatures in one go.
+    if (remove.length > 0) await scene.update(Object.fromEntries(remove.map((id) => [`flags.${SYSTEM_ID}.parts.-=${id}`, null])));
+    await scene.update({ [`flags.${SYSTEM_ID}.parts`]: Object.fromEntries(plan.parts.map((p) => [p.id, p.signature])) });
   }
   if (activeMap !== plan.key) {
     activeMap = plan.key;

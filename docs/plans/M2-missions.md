@@ -321,6 +321,64 @@ Every room type also records:
    group, tied to rooms.
 11. Briefing and secret-objective handouts through the gate.
 
+**Phase C done.** As built:
+- *Grammar engine* (`core/grammar.ts`): the Super Mission Generator's template
+  semantics (`{rule}`, `{@memoised}`, `{$unique}`, `.capitalize`,
+  `.downcase_first_letter`, `.indefinite_article`); weighted picks from the game RNG;
+  inputs override rules; unknown names go to a resolver. AI-written choices can be left
+  out (where a rule has others) and are tracked per slot. Untrusted grammars are
+  validated and bounded (rules, choice length, total size, recursion depth).
+- *Missions* (`core/mission.ts`): a pack lists sections (title, template, players or GM
+  only) and objective specs. Everyone gets objectives from every direction, more than
+  they can satisfy, so conflict arises without pairing them off:
+  - *public*, on the character sheet and in the briefing: team objectives (from the
+    briefing officer, from The Computer) and each Troubleshooter's own (their Mandatory
+    Bonus Duty, the briefing officer's orders);
+  - *secret*, on the secret side and sent only to the owner: secret society mission,
+    service-group orders, one about their mutant power, one about their treasonous gear,
+    and a personal one.
+
+  A spec names its rules with keys (`society_<society>`, `duty_<duty>`) and the keys it
+  needs; the engine knows each character's duty, power and gear (and passes `my_name`,
+  `my_power`, `my_gear` to the template); the console supplies society and service-group
+  content ids. Every slot can be locked, re-rolled (never to the same text as itself or a
+  sibling from the same rule), offered as three options to pick from, typed over, or (for
+  sections) moved between players and GM. "Re-roll everything" keeps locked slots and the
+  names and places they use. Inputs (a higher-clearance patron, a lower-clearance target,
+  the sector code, a mission name if the pack has none) are drawn in the engine.
+- *Characters*: `objectives` (public) and `secret.objectives` are lists (state v5 migrates
+  the old single fields); the next mission clears both.
+- *Places*: `{place_<roomType>}` names a real room ("the Food vats in Subsector 2"),
+  preferring the team's subsector. If the sector has no such room, the type is added to
+  an unvisited subsector and listed in the console; `{place}` is any room on the team's
+  floor. Without a sector, rooms are named generically.
+- *Issuing*, once (the GM's click is the sign-off): the players' sections, team objectives
+  and each Troubleshooter's public assignments go to everyone as a chat card and onto the
+  sheets; secret objectives go onto each secret side and to the owner only (Foundry:
+  private feed line, never a chat message). After that the GM edits the sheets directly.
+  `PlayerView.briefing` carries the issued briefing.
+- *Our Perfect Edition pack* (`content/data/missions.ts`, AI draft, `draft: "ai"`): 11
+  sections (4 GM-only: two complications, twist, debriefing); team objectives and
+  Computer directives; duty objectives for all six duties; orders; secret objectives for
+  all 12 societies and 8 service groups, mutant powers, treasonous gear and a personal
+  one; places keyed to our room table. A fully loaded Troubleshooter gets 2 team, 2
+  public and 5 secret objectives.
+- *SMG import* (`content/smg.ts`): the user's `grammar-data.js` or JSON, parsed as JSON
+  text, never executed. Sections come from its start template, titled by their headings
+  (44 for the current data). Its 17 known AI-written choices are matched by hash
+  (FNV-1a), so we ship none of its text; "Leave out AI-written entries" is on by
+  default. Checked against the real data: all 17 matched.
+- *Console Mission briefing panel*: pack choice and import, generate, per-slot controls,
+  re-roll everything, issue (again), discard; AI badge per slot; rooms added to the
+  sector listed.
+- *Play-through*: generate, lock one slot and re-roll the rest (the locked one holds),
+  pick a complication from three, issue; the chat card has no GM-only section and Ben's
+  objective reaches Player3's panel but not Player2.
+- *Update size*: console updates leave out the loaded pack's grammar (`forConsole`); the
+  engine expands it, the console only needs the pack's name and sections.
+- *Later*: delta updates instead of full state per update, and pre-delivering static data
+  (content tables, packs) once per connection.
+
 ### Phase D — NPCs, debriefing and the meta-layer
 12. NPC generator (Somebody, Nobody, combat line), room-aware.
 13. Debriefing: votes, objectives, fines, run summary.

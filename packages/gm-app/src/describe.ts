@@ -99,6 +99,12 @@ export function describeEvent(e: GameEvent, characterName: (id: string) => strin
       return `Auto-publish ${e.eventType}: ${e.enabled ? "on" : "off"}`;
     case "characterChanged":
       return e.change === "updated" && e.reason ? `${e.name}: ${e.reason}` : `Character ${e.name} ${e.change}${e.reason ? ` (${e.reason})` : ""}`;
+    case "missionUpdated":
+      return `Mission: ${e.change}`;
+    case "missionIssued":
+      return `Mission issued: ${e.briefing.title}`;
+    case "objectiveIssued":
+      return "Secret objective handed out";
     case "mapUpdated":
       switch (e.change) {
         case "generated":

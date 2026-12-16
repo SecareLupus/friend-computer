@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { apply, blankCharacter, createGameState, type Action, type ServerMessage } from "@friend-computer/core";
 import { injectToken, isAllowedHost, isAllowedOrigin, tokenMatches } from "./security.js";
-import { startServer, type RunningServer } from "./server.js";
+import { forConsole, startServer, type RunningServer } from "./server.js";
 import { appendRaw, openDiskStore } from "./store.js";
 
 const gm = { kind: "gm" } as const;
@@ -182,5 +182,15 @@ describe("GM server", () => {
     s = await start();
     expect(s.host.state).toEqual(before);
     expect(s.host.state.characters.c1?.name).toBe("Ann");
+  });
+});
+
+describe("forConsole", () => {
+  it("leaves the mission pack's grammar out of console updates", () => {
+    const pack = { id: "p", name: "P", grammar: { a: [{ value: "x", weight: 1 }] }, sections: [{ title: "A", expr: "{a}", audience: "players" as const }] };
+    const r = apply(createGameState("c"), { type: "setMissionPack", by: { kind: "gm" }, pack });
+    if (!r.ok) throw new Error(r.error);
+    expect(forConsole(r.state).missionPack).toEqual({ ...pack, grammar: {} });
+    expect(r.state.missionPack?.grammar).toEqual(pack.grammar);
   });
 });

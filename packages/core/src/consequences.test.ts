@@ -299,7 +299,7 @@ describe("mutant powers and favours (pp. 31, 42)", () => {
   });
 });
 
-describe("migration v2 → v4", () => {
+describe("migration v2 → v5", () => {
   it("adds Phase C state and new roll fields", () => {
     const v2 = { ...createGameState("m"), schemaVersion: 2, rolls: [{ id: 1 }] } as Record<string, unknown>;
     delete v2.accusations;
@@ -307,6 +307,18 @@ describe("migration v2 → v4", () => {
     delete v2.favours;
     delete v2.nextRequestId;
     delete v2.run;
-    expect(migrateState(v2)).toMatchObject({ schemaVersion: 4, run: { number: 1, phase: "alert" }, accusations: [], favours: [], powerUses: [], nextRequestId: 1, rolls: [{ id: 1, effect: "none", bump: 0, armourAuto: false }] });
+    expect(migrateState(v2)).toMatchObject({ schemaVersion: 5, run: { number: 1, phase: "alert" }, accusations: [], favours: [], powerUses: [], nextRequestId: 1, rolls: [{ id: 1, effect: "none", bump: 0, armourAuto: false }] });
+  });
+});
+
+describe("migration v4 → v5", () => {
+  it("turns the single objective fields into lists", () => {
+    const v4 = JSON.parse(JSON.stringify(createGameState("m"))) as Record<string, unknown>;
+    v4.schemaVersion = 4;
+    v4.characters = { c1: { ...blankCharacter("Ann"), id: "c1", missionObjective: "Find it", secret: { treasonousGear: [], evidence: [], favours: [], secretObjective: "Steal it" } } };
+    const s = migrateState(v4);
+    if (typeof s === "string") throw new Error(s);
+    expect(s.characters.c1).toMatchObject({ objectives: ["Find it"], secret: { objectives: ["Steal it"] } });
+    expect(s.characters.c1).not.toHaveProperty("missionObjective");
   });
 });

@@ -1,0 +1,434 @@
+import type { Character, CharacterId } from "./character.js";
+import { Expander, validGrammar, type ExpandTrace, type Grammar } from "./grammar.js";
+import type { Sector } from "./map.js";
+import { RngCursor } from "./rng.js";
+import type { GameState } from "./state.js";
+import type { Action, ContentEventBody } from "./types.js";
+
+/**
+ * Missions (D10, D22). A pack (grammar + sections + objective specs) expands into a mission
+ * the GM edits slot by slot (lock, re-roll, pick one of three, or type over it), then
+ * issues once. Paranoia runs on objectives from every direction: public ones (from the
+ * Computer, the briefing officer, the team's mission; for the team or one Troubleshooter)
+ * and secret ones (society missions, secret orders, things a Troubleshooter shouldn't have
+ * or know). More than anyone can satisfy; conflict follows naturally.
+ */
+
+export type SectionAudience = "players" | "gm";
+
+export interface MissionSectionSpec {
+  readonly title: string;
+  /** A template, usually a single `{rule}`. */
+  readonly expr: string;
+  readonly audience: SectionAudience;
+}
+
+/** Facts about a character an objective rule can key on. `society`/`group` come from the console (content ids). */
+export const OBJECTIVE_KEYS = ["society", "group", "duty", "power", "gear"] as const;
+export type ObjectiveKey = (typeof OBJECTIVE_KEYS)[number];
+
+export interface ObjectiveSpec {
+  /** Shown to the GM and prefixed on sheets, e.g. "Secret society". */
+  readonly title: string;
+  readonly visibility: "public" | "secret";
+  /** "team": one objective for everyone; "each": one per Troubleshooter. */
+  readonly scope: "team" | "each";
+  /** Rule names to try in order; `<key>` is replaced by the character's key; rules naming a missing key are skipped. */
+  readonly rules: readonly string[];
+  /** Skip a character who lacks any of these keys (e.g. "gear" for a treasonous-gear objective). */
+  readonly requires?: readonly ObjectiveKey[];
+  /** Team scope: how many. Default 1. */
+  readonly count?: number;
+}
+
+export interface MissionPack {
+  readonly id: string;
+  readonly name: string;
+  readonly grammar: Grammar;
+  readonly sections: readonly MissionSectionSpec[];
+  readonly objectives?: readonly ObjectiveSpec[];
+  /** Shown to the GM: where the content came from. */
+  readonly source?: string;
+  /** Whole pack is an AI draft (our own Perfect Edition grammar). */
+  readonly draft?: "ai";
+}
+
+/** A slot is a section, or an objective (team-wide or one character's). */
+export interface MissionSlot {
+  readonly id: string;
+  readonly kind: "section" | "objective";
+  readonly title: string;
+  readonly expr: string;
+  /** Sections: who sees it in the briefing. */
+  readonly audience: SectionAudience;
+  /** Objectives: on the public sheet or the secret side. */
+  readonly visibility?: "public" | "secret";
+  readonly characterId?: CharacterId;
+  /** Per-character inputs for the template (`my_name`, `my_power`, `my_gear`). */
+  readonly inputs?: Readonly<Record<string, string>>;
+  readonly value: string;
+  readonly locked: boolean;
+  /** The pick-one-of-three candidates on offer, if any. */
+  readonly options?: readonly string[];
+  /** Includes AI-written choices. */
+  readonly ai: boolean;
+  /** Inputs and memoised values this slot drew on: kept when other slots re-roll. */
+  readonly memoKeys: readonly string[];
+}
+
+export interface Mission {
+  readonly packId: string;
+  readonly packName: string;
+  readonly excludeAi: boolean;
+  readonly memo: Readonly<Record<string, string>>;
+  readonly slots: readonly MissionSlot[];
+  /** Room types the mission added to unvisited subsectors so its places exist. */
+  readonly addedRooms: readonly { readonly typeId: string; readonly subsectorId: string }[];
+  /** Room type names, for places when there is no sector. */
+  readonly roomNames: Readonly<Record<string, string>>;
+  readonly issued: boolean;
+}
+
+/** What players see once issued: the players' sections and every public objective. */
+export interface MissionBriefing {
+  readonly title: string;
+  readonly sections: readonly { readonly title: string; readonly text: string }[];
+}
+
+export const MAX_SLOTS = 200;
+export const MAX_SECTIONS = 48;
+const MAX_CHARACTERS = 20;
+
+export function validMissionPack(p: unknown): p is MissionPack {
+  const x = p as Partial<MissionPack>;
+  if (typeof x !== "object" || x === null) return false;
+  if (typeof x.id !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(x.id) || typeof x.name !== "string" || x.name.length === 0 || x.name.length > 100) return false;
+  if (!validGrammar(x.grammar)) return false;
+  if (!Array.isArray(x.sections) || x.sections.length === 0 || x.sections.length > MAX_SECTIONS) return false;
+  for (const s of x.sections as unknown[]) {
+    const y = s as Partial<MissionSectionSpec>;
+    if (typeof y.title !== "string" || y.title.length > 100 || typeof y.expr !== "string" || y.expr.length > 2000 || (y.audience !== "players" && y.audience !== "gm")) return false;
+  }
+  const specs = x.objectives;
+  if (specs !== undefined) {
+    if (!Array.isArray(specs) || specs.length > 20) return false;
+    for (const o of specs as unknown[]) {
+      const y = o as Partial<ObjectiveSpec>;
+      if (typeof y.title !== "string" || y.title.length > 100 || (y.visibility !== "public" && y.visibility !== "secret") || (y.scope !== "team" && y.scope !== "each")) return false;
+      if (!Array.isArray(y.rules) || y.rules.length === 0 || y.rules.length > 10 || !y.rules.every((r) => typeof r === "string" && r.length <= 80)) return false;
+      if (y.requires !== undefined && (!Array.isArray(y.requires) || !y.requires.every((k) => OBJECTIVE_KEYS.includes(k)))) return false;
+      if (y.count !== undefined && (!Number.isInteger(y.count) || y.count < 1 || y.count > 5)) return false;
+    }
+  }
+  return (x.source === undefined || (typeof x.source === "string" && x.source.length <= 500)) && (x.draft === undefined || x.draft === "ai");
+}
+
+/** The first rule of a spec that exists for these keys, as a template; undefined if none or a required key is missing. */
+export function objectiveExpr(pack: Pick<MissionPack, "grammar">, spec: ObjectiveSpec, keys: Readonly<Partial<Record<ObjectiveKey, string>>>): string | undefined {
+  if (spec.requires?.some((k) => keys[k] === undefined)) return undefined;
+  for (const r of spec.rules) {
+    let missing = false;
+    const name = r.replace(/<([a-z]+)>/g, (_m, k: string) => {
+      const v = keys[k as ObjectiveKey];
+      if (v === undefined) missing = true;
+      return v ?? "";
+    });
+    if (!missing && Object.prototype.hasOwnProperty.call(pack.grammar, name)) return `{${name}}`;
+  }
+  return undefined;
+}
+
+/** Keys and template inputs the engine knows from the character itself. */
+export function characterFacts(c: Character): { keys: Partial<Record<ObjectiveKey, string>>; inputs: Record<string, string> } {
+  const gear = c.secret.treasonousGear[0]?.name;
+  const power = c.secret.mutantPower;
+  return {
+    keys: { ...(c.mbd !== undefined && { duty: c.mbd }), ...(power !== undefined && { power: "any" }), ...(gear !== undefined && { gear: "any" }) },
+    inputs: { my_name: c.name, ...(power !== undefined && { my_power: power }), ...(gear !== undefined && { my_gear: gear }) },
+  };
+}
+
+// --- places: `{place_<roomTypeId>}` and `{place}` ----------------------------------------------------
+
+interface PlaceContext {
+  sector: Sector | undefined;
+  readonly roomNames: Readonly<Record<string, string>>;
+  readonly added: { typeId: string; subsectorId: string }[];
+  readonly rng: RngCursor;
+}
+
+function placeResolver(ctx: PlaceContext): (name: string) => string | undefined {
+  return (name) => {
+    const sector = ctx.sector;
+    if (name === "place") {
+      const sub = sector?.subsectors.find((s) => s.id === sector.current);
+      const rooms = sub?.floor?.rooms.filter((r) => !r.secret) ?? [];
+      const r = rooms[ctx.rng.int(0, Math.max(0, rooms.length - 1))];
+      return r && sub ? `the ${r.name} in ${sub.name}` : "somewhere nearby";
+    }
+    if (!name.startsWith("place_")) return undefined;
+    const typeId = name.slice("place_".length);
+    const label = sector?.roomTypes[typeId]?.name ?? ctx.roomNames[typeId] ?? typeId;
+    if (!sector) return `the ${label}`;
+    const where = sector.subsectors.filter((s) => (s.floor ? s.floor.rooms.some((r) => r.typeId === typeId && !r.secret) : s.roomTypeIds.includes(typeId)));
+    const pick = where.find((s) => s.id === sector.current) ?? where[ctx.rng.int(0, Math.max(0, where.length - 1))];
+    if (pick) return `the ${label} in ${pick.name}`;
+    // Not in the sector: add it to an unvisited subsector if there is one and the type is known.
+    const type = sector.roomTypes[typeId];
+    const open = sector.subsectors.filter((s) => !s.floor);
+    const target = open[ctx.rng.int(0, Math.max(0, open.length - 1))];
+    if (!type || !target) return `a ${label}`;
+    ctx.sector = { ...sector, subsectors: sector.subsectors.map((s) => (s === target ? { ...s, roomTypeIds: [...s.roomTypeIds, typeId] } : s)) };
+    ctx.added.push({ typeId, subsectorId: target.id });
+    return `the ${label} in ${target.name}`;
+  };
+}
+
+// --- generation -------------------------------------------------------------------------------------
+
+export interface MissionRequest {
+  readonly excludeAi: boolean;
+  /** Content ids the engine can't know from the character: society and service group. */
+  readonly keys: Readonly<Record<CharacterId, Readonly<Partial<Record<"society" | "group", string>>>>>;
+  /** First names for the NPC inputs. */
+  readonly names: readonly string[];
+  /** Room type id → name, for places when there is no sector. */
+  readonly roomNames: Readonly<Record<string, string>>;
+}
+
+const CLEARANCE_HIGH = ["Y", "G", "B", "I"] as const;
+const CLEARANCE_LOW = ["IR", "R", "O"] as const;
+
+function randomInputs(rng: RngCursor, names: readonly string[], sector: Sector | undefined, grammar: Grammar): Record<string, string> {
+  const letters = () => Array.from({ length: 3 }, () => String.fromCharCode(65 + rng.int(0, 25))).join("");
+  const name = () => names[rng.int(0, Math.max(0, names.length - 1))] ?? "Pat";
+  const home = sector?.code ?? letters();
+  const clone = (cl: readonly string[]) => `${name()}-${cl[rng.int(0, cl.length - 1)] ?? "R"}-${home}-${String(rng.int(1, 6))}`;
+  const inputs: Record<string, string> = { overdog_name: clone(CLEARANCE_HIGH), underdog_name: clone(CLEARANCE_LOW), sector_name: home };
+  if (!Object.prototype.hasOwnProperty.call(grammar, "mission_name")) inputs.mission_name = `Mission ${letters()}-${String(rng.int(100, 999))}`;
+  return inputs;
+}
+
+const tidy = (v: string) => v.replace(/[ \t]+\n/g, "\n").trim();
+
+/** Expand one slot against the mission memo plus the slot's own inputs; returns the memo to keep (without the inputs). */
+function expandSlot(rng: RngCursor, pack: MissionPack, memo: Readonly<Record<string, string>>, slot: Pick<MissionSlot, "expr" | "inputs">, excludeAi: boolean, ctx: PlaceContext) {
+  const inputs = slot.inputs ?? {};
+  const ex = new Expander(pack.grammar, rng, { ...memo, ...inputs }, { excludeAi, resolve: placeResolver(ctx) });
+  const trace: ExpandTrace = { memoKeys: new Set(), ai: false };
+  const value = tidy(ex.expand(slot.expr, trace));
+  const kept = Object.fromEntries(Object.entries(ex.memo).filter(([k]) => !Object.prototype.hasOwnProperty.call(inputs, k)));
+  return { value, trace, memo: kept };
+}
+
+/** The slots a pack asks for: sections, team objectives, then each character's objectives. */
+function plannedSlots(pack: MissionPack, characters: readonly Character[], keys: MissionRequest["keys"]): Omit<MissionSlot, "value" | "ai" | "memoKeys">[] {
+  const out: Omit<MissionSlot, "value" | "ai" | "memoKeys">[] = pack.sections.map((s, i) => ({ id: `s${String(i)}`, kind: "section", title: s.title, expr: s.expr, audience: s.audience, locked: false }));
+  (pack.objectives ?? []).forEach((spec, i) => {
+    const visibility = spec.visibility;
+    if (spec.scope === "team") {
+      const expr = objectiveExpr(pack, spec, {});
+      if (expr === undefined) return;
+      for (let n = 0; n < (spec.count ?? 1); n++) {
+        out.push({ id: `t${String(i)}.${String(n)}`, kind: "objective", title: spec.title, expr, audience: "players", visibility, locked: false });
+      }
+      return;
+    }
+    for (const c of characters) {
+      const facts = characterFacts(c);
+      const expr = objectiveExpr(pack, spec, { ...facts.keys, ...keys[c.id] });
+      if (expr === undefined) continue;
+      out.push({ id: `o${String(i)}:${c.id}`, kind: "objective", title: `${spec.title}: ${c.name}`, expr, audience: visibility === "public" ? "players" : "gm", visibility, characterId: c.id, inputs: facts.inputs, locked: false });
+    }
+  });
+  return out.slice(0, MAX_SLOTS);
+}
+
+export function generateMission(rng: RngCursor, pack: MissionPack, req: MissionRequest, characters: readonly Character[], sector: Sector | undefined): { mission: Mission; sector: Sector | undefined } {
+  const ctx: PlaceContext = { sector, roomNames: req.roomNames, added: [], rng };
+  let memo: Record<string, string> = randomInputs(rng, req.names, sector, pack.grammar);
+  const slots: MissionSlot[] = [];
+  for (const p of plannedSlots(pack, characters.slice(0, MAX_CHARACTERS), req.keys)) {
+    // Siblings from the same rule (two complications, two team objectives) should differ.
+    const siblings = slots.filter((s) => s.expr === p.expr && s.characterId === p.characterId).map((s) => s.value);
+    let r = expandSlot(rng, pack, memo, p, req.excludeAi, ctx);
+    for (let i = 0; i < 6 && siblings.includes(r.value); i++) r = expandSlot(rng, pack, memo, p, req.excludeAi, ctx);
+    memo = r.memo;
+    slots.push({ ...p, value: r.value, ai: r.trace.ai, memoKeys: [...r.trace.memoKeys] });
+  }
+  return {
+    mission: { packId: pack.id, packName: pack.name, excludeAi: req.excludeAi, memo, slots, addedRooms: ctx.added, roomNames: req.roomNames, issued: false },
+    sector: ctx.sector,
+  };
+}
+
+// --- issuing ----------------------------------------------------------------------------------------
+
+export function briefingOf(mission: Mission, characters: Readonly<Record<CharacterId, Character>>): MissionBriefing {
+  const shown = (s: MissionSlot) => s.value !== "";
+  const sections = mission.slots.filter((s) => s.kind === "section" && s.audience === "players" && shown(s));
+  const [first, ...rest] = sections;
+  const titled = first !== undefined && /name|title/i.test(first.title);
+  const team = mission.slots.filter((s) => s.kind === "objective" && s.visibility === "public" && s.characterId === undefined && shown(s));
+  const each = mission.slots.filter((s) => s.kind === "objective" && s.visibility === "public" && s.characterId !== undefined && shown(s));
+  return {
+    title: titled ? first.value : mission.packName,
+    sections: [
+      ...(titled ? rest : sections).map((s) => ({ title: s.title, text: s.value })),
+      ...(team.length > 0 ? [{ title: "Team objectives", text: team.map((s) => `• ${s.value}`).join("\n") }] : []),
+      ...(each.length > 0
+        ? [{ title: "Assignments", text: each.map((s) => `• ${characters[s.characterId ?? ""]?.name ?? "?"}: ${s.value}`).join("\n") }]
+        : []),
+    ],
+  };
+}
+
+// --- actions ----------------------------------------------------------------------------------------
+
+type MissionAction = Extract<
+  Action,
+  { type: "setMissionPack" | "generateMission" | "rerollMissionSlot" | "offerMissionOptions" | "pickMissionOption" | "editMissionSlot" | "rerollMission" | "issueMission" | "clearMission" }
+>;
+
+export interface MissionStep {
+  readonly state: GameState;
+  readonly content: readonly ContentEventBody[];
+}
+
+const withoutOptions = (s: MissionSlot): MissionSlot => {
+  const { options: _o, ...rest } = s;
+  void _o;
+  return rest;
+};
+
+export function applyMissionAction(state: GameState, action: MissionAction): MissionStep | string {
+  if (action.by.kind !== "gm") return "only the GM writes missions";
+  const gm = { kind: "gm" } as const;
+  const updated = (s: GameState, change: string): MissionStep => ({ state: s, content: [{ type: "missionUpdated", by: action.by, audience: gm, change }] });
+  if (action.type === "setMissionPack") {
+    if (!validMissionPack(action.pack)) return "invalid mission pack";
+    return updated({ ...state, missionPack: action.pack }, "pack");
+  }
+  const pack = state.missionPack;
+  if (action.type === "generateMission") {
+    if (!pack) return "no mission pack loaded";
+    if (!Array.isArray(action.names) || action.names.length === 0 || action.names.length > 1000) return "names needed";
+    if (typeof action.roomNames !== "object" || action.roomNames === null || Object.keys(action.roomNames).length > 500) return "bad room names";
+    if (typeof action.keys !== "object" || action.keys === null) return "bad keys";
+    for (const [id, k] of Object.entries(action.keys)) {
+      if (!state.characters[id]) return `no character ${id}`;
+      if (!Object.entries(k).every(([key, v]) => (key === "society" || key === "group") && typeof v === "string" && /^[A-Za-z0-9_]{1,40}$/.test(v))) return "bad keys";
+    }
+    const rng = new RngCursor(state.rng);
+    const { mission, sector } = generateMission(rng, pack, action, Object.values(state.characters), state.sector);
+    return updated({ ...state, rng: rng.state, mission, ...(sector !== undefined && { sector }) }, "generated");
+  }
+  const mission = state.mission;
+  if (!mission) return "no mission";
+  if (action.type === "clearMission") {
+    const { mission: _m, ...rest } = state;
+    void _m;
+    return updated(rest, "cleared");
+  }
+  if (action.type === "issueMission") {
+    if (mission.issued) return "already issued; edit the character sheets for any changes";
+    const content: ContentEventBody[] = [{ type: "missionIssued", by: action.by, audience: { kind: "all" }, briefing: briefingOf(mission, state.characters) }];
+    let characters = state.characters;
+    const add = (id: string, text: string, secret: boolean) => {
+      const c = characters[id];
+      if (!c) return;
+      characters = {
+        ...characters,
+        [id]: secret ? { ...c, secret: { ...c.secret, objectives: [...(c.secret.objectives ?? []), text] } } : { ...c, objectives: [...(c.objectives ?? []), text] },
+      };
+    };
+    for (const s of mission.slots) {
+      if (s.kind !== "objective" || s.value === "") continue;
+      if (s.characterId === undefined) for (const id of Object.keys(characters)) add(id, s.value, s.visibility === "secret");
+      else add(s.characterId, s.value, s.visibility === "secret");
+    }
+    // Each owner gets their secret objectives, privately.
+    for (const c of Object.values(characters)) {
+      const secret = mission.slots.filter((s) => s.kind === "objective" && s.visibility === "secret" && (s.characterId === c.id || s.characterId === undefined) && s.value !== "").map((s) => s.value);
+      if (c.owner !== undefined && secret.length > 0) {
+        content.push({ type: "objectiveIssued", by: action.by, audience: { kind: "players", playerIds: [c.owner] }, characterId: c.id, objectives: secret });
+      }
+    }
+    return { state: { ...state, characters, mission: { ...mission, issued: true } }, content };
+  }
+  const setSlot = (m: Mission, id: string, f: (s: MissionSlot) => MissionSlot): Mission => ({ ...m, slots: m.slots.map((s) => (s.id === id ? f(s) : s)) });
+  if (action.type === "rerollMission") {
+    if (!pack || pack.id !== mission.packId) return "the mission's pack is no longer loaded";
+    // Keep only what locked slots drew on (and the main NPCs); everything else is drawn again.
+    const keep = new Set(mission.slots.filter((s) => s.locked).flatMap((s) => s.memoKeys));
+    let memo: Record<string, string> = Object.fromEntries(
+      Object.entries(mission.memo).filter(([k]) => keep.has(k) || ["overdog_name", "underdog_name", "sector_name", "mission_name"].includes(k)),
+    );
+    const rng = new RngCursor(state.rng);
+    const ctx: PlaceContext = { sector: state.sector, roomNames: mission.roomNames, added: [], rng };
+    const slots: MissionSlot[] = [];
+    for (const s of mission.slots) {
+      if (s.locked) {
+        slots.push(s);
+        continue;
+      }
+      const siblings = [...slots, ...mission.slots.filter((x) => x.locked)].filter((x) => x !== s && x.expr === s.expr && x.characterId === s.characterId).map((x) => x.value);
+      let r = expandSlot(rng, pack, memo, s, mission.excludeAi, ctx);
+      for (let i = 0; i < 6 && siblings.includes(r.value); i++) r = expandSlot(rng, pack, memo, s, mission.excludeAi, ctx);
+      memo = r.memo;
+      slots.push({ ...withoutOptions(s), value: r.value, ai: r.trace.ai, memoKeys: [...r.trace.memoKeys] });
+    }
+    const next: Mission = { ...mission, memo, slots, addedRooms: [...mission.addedRooms, ...ctx.added] };
+    return updated({ ...state, rng: rng.state, mission: next, ...(ctx.sector !== undefined && { sector: ctx.sector }) }, "rerolled");
+  }
+  const slot = mission.slots.find((s) => s.id === action.slotId);
+  if (!slot) return `no slot ${action.slotId}`;
+  switch (action.type) {
+    case "rerollMissionSlot":
+    case "offerMissionOptions": {
+      if (!pack || pack.id !== mission.packId) return "the mission's pack is no longer loaded";
+      if (slot.locked) return "that slot is locked";
+      const rng = new RngCursor(state.rng);
+      const ctx: PlaceContext = { sector: state.sector, roomNames: mission.roomNames, added: [], rng };
+      let memo = mission.memo;
+      const siblings = mission.slots.filter((s) => s !== slot && s.expr === slot.expr && s.characterId === slot.characterId).map((s) => s.value);
+      const draw = (avoid: readonly string[]) => {
+        let r = expandSlot(rng, pack, memo, slot, mission.excludeAi, ctx);
+        for (let i = 0; i < 6 && avoid.includes(r.value); i++) r = expandSlot(rng, pack, memo, slot, mission.excludeAi, ctx);
+        memo = r.memo;
+        return r;
+      };
+      let next: Mission;
+      if (action.type === "rerollMissionSlot") {
+        const r = draw([slot.value, ...siblings]);
+        next = setSlot(mission, slot.id, (x) => ({ ...withoutOptions(x), value: r.value, ai: r.trace.ai, memoKeys: [...r.trace.memoKeys] }));
+      } else {
+        const options: string[] = [];
+        for (let i = 0; i < 3; i++) options.push(draw([slot.value, ...siblings, ...options]).value);
+        next = setSlot(mission, slot.id, (x) => ({ ...x, options }));
+      }
+      next = { ...next, memo, addedRooms: [...mission.addedRooms, ...ctx.added] };
+      return updated({ ...state, rng: rng.state, mission: next, ...(ctx.sector !== undefined && { sector: ctx.sector }) }, "slot");
+    }
+    case "pickMissionOption": {
+      const value = slot.options?.[action.index];
+      if (value === undefined) return "no such option";
+      return updated({ ...state, mission: setSlot(mission, slot.id, (x) => ({ ...withoutOptions(x), value })) }, "slot");
+    }
+    case "editMissionSlot": {
+      if (action.value !== undefined && (typeof action.value !== "string" || action.value.length > 5000)) return "text too long";
+      return updated(
+        {
+          ...state,
+          mission: setSlot(mission, slot.id, (x) => ({
+            ...x,
+            ...(action.value !== undefined && { value: action.value }),
+            ...(action.locked !== undefined && { locked: action.locked }),
+            ...(action.audience !== undefined && slot.kind === "section" && { audience: action.audience }),
+          })),
+        },
+        "slot",
+      );
+    }
+  }
+}

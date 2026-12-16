@@ -59,3 +59,16 @@ describe("chatDataFor", () => {
     expect(escapeHtml(`<a href="x">'&'</a>`)).toBe("&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
   });
 });
+
+describe("missions", () => {
+  const gm = { kind: "gm" } as const;
+  it("puts the issued briefing in chat, escaped; the secret objective only as a private line", () => {
+    const issued: GameEvent = { id: 9, type: "missionIssued", by: gm, audience: { kind: "all" }, briefing: { title: "Op <x>", sections: [{ title: "Mission", text: "Go\nnow" }] } };
+    const data = chatDataFor(issued, users, "fc")!;
+    expect(data.content).toContain("Op &lt;x&gt;");
+    expect(data.content).toContain("Go<br>now");
+    const objective: GameEvent = { id: 10, type: "objectiveIssued", by: gm, audience: { kind: "players", playerIds: ["p1"] }, characterId: "c1", objectives: ["Steal it", "Hide it"] };
+    expect(chatDataFor(objective, users, "fc")).toBeUndefined();
+    expect(privateLine(objective, () => "Ann", () => "")).toBe("Secret objectives for Ann: • Steal it • Hide it");
+  });
+});

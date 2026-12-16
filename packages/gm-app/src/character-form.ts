@@ -137,7 +137,7 @@ export function characterForm(c: CharacterData | undefined, users: readonly Brid
       { class: "grid" },
       h("label", {}, "Violence buttons (one per line)", h("textarea", { name: "violence", rows: 2 }, d.buttons.violence.join("\n"))),
       h("label", {}, "Treason buttons (one per line)", h("textarea", { name: "treason", rows: 2 }, d.buttons.treason.join("\n"))),
-      h("label", {}, "Mission objective", h("textarea", { name: "missionObjective", rows: 2 }, d.missionObjective ?? "")),
+      h("label", {}, "Public objectives (one per line)", h("textarea", { name: "objectives", rows: 3 }, (d.objectives ?? []).join("\n"))),
       withPicker("Assigned gear: name | level | kind | clearance | #catalogue", h("textarea", { name: "gear", rows: 3 }, gearToLines(d.gear))),
     ),
     h(
@@ -149,7 +149,7 @@ export function characterForm(c: CharacterData | undefined, users: readonly Brid
         { class: "grid" },
         h("label", {}, "Secret society", h("input", { name: "society", value: d.secret.society ?? "", maxlength: 500 })),
         h("label", {}, "Mutant power", h("input", { name: "mutantPower", value: d.secret.mutantPower ?? "", maxlength: 500 })),
-        h("label", {}, "Secret objective", h("textarea", { name: "secretObjective", rows: 2 }, d.secret.secretObjective ?? "")),
+        h("label", {}, "Secret objectives (one per line)", h("textarea", { name: "secretObjectives", rows: 3 }, (d.secret.objectives ?? []).join("\n"))),
         withPicker("Treasonous gear: name | level | kind | clearance | #catalogue", h("textarea", { name: "treasonousGear", rows: 2 }, gearToLines(d.secret.treasonousGear))),
         h("label", {}, "Evidence (one per line)", h("textarea", { name: "evidence", rows: 2 }, d.secret.evidence.join("\n"))),
         h("label", {}, "Favours (one per line)", h("textarea", { name: "favours", rows: 2 }, d.secret.favours.join("\n"))),
@@ -175,10 +175,10 @@ export function readCharacterForm(form: HTMLFormElement, previous?: CharacterDat
   const owner = opt("owner");
   const mbd = opt("mbd") as Mbd | undefined;
   const serviceGroup = opt("serviceGroup");
-  const missionObjective = opt("missionObjective");
   const society = opt("society");
   const mutantPower = opt("mutantPower");
-  const secretObjective = opt("secretObjective");
+  const objectives = parseList(str("objectives"));
+  const secretObjectives = parseList(str("secretObjectives"));
   const reason = opt("reason");
   const data: CharacterData = {
     name: str("name").trim(),
@@ -200,12 +200,12 @@ export function readCharacterForm(form: HTMLFormElement, previous?: CharacterDat
       favours: parseList(str("favours")),
       ...(society !== undefined && { society }),
       ...(mutantPower !== undefined && { mutantPower }),
-      ...(secretObjective !== undefined && { secretObjective }),
+      ...(secretObjectives.length > 0 && { objectives: secretObjectives }),
     },
     ...(owner !== undefined && { owner }),
     ...(mbd !== undefined && { mbd }),
     ...(serviceGroup !== undefined && { serviceGroup }),
-    ...(missionObjective !== undefined && { missionObjective }),
+    ...(objectives.length > 0 && { objectives }),
     // Not on the form; changed through their own actions.
     ...(previous?.losingIt !== undefined && { losingIt: previous.losingIt }),
     ...(previous?.throttled !== undefined && { throttled: previous.throttled }),

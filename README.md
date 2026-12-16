@@ -52,6 +52,11 @@ Create a world on the **Friend Computer** system. As GM, open the console from a
 Troubleshooter sheet or with Ctrl+Shift+F, and allow the connection once in the
 console. See [`docs/spikes/gm-app-link.md`](docs/spikes/gm-app-link.md).
 
+The **Mission briefing** panel generates a mission and a secret objective for each
+Troubleshooter. Lock what you like, re-roll or pick from three for the rest, then issue
+it: players get the briefing in chat and their objectives privately. You can also import
+the Paranoia Super Mission Generator's grammar data as a mission pack.
+
 For a game with no preparation, use the console's **Mission** panel: one click gives every
 connected player a random Troubleshooter, another hands out duties, and the phase bar
 walks the mission from Alert to Debriefing. Save the team as a roster to reuse it, or

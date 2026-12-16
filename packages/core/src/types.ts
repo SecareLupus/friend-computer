@@ -4,6 +4,7 @@ import type { CreationTables, DraftPick } from "./creation.js";
 import type { RandomTables } from "./random.js";
 import type { RunPhase, RunState } from "./run.js";
 import type { MapTables } from "./map.js";
+import type { MissionBriefing, MissionPack, SectionAudience } from "./mission.js";
 import type { Accusation, Correction, FavourRequest, PowerUse } from "./consequences.js";
 import type { RollChange, RollEffect, RollId, RollView } from "./roll.js";
 
@@ -99,6 +100,21 @@ export type ContentEvent = EventBase &
       }
     | {
         /** The mission's phase and options (D22). */
+        readonly type: "missionUpdated";
+        readonly change: string;
+      }
+    | {
+        /** The players' sections of the mission (D10). Public. */
+        readonly type: "missionIssued";
+        readonly briefing: MissionBriefing;
+      }
+    | {
+        /** A Troubleshooter's secret objectives, to its owner only. */
+        readonly type: "objectiveIssued";
+        readonly characterId: CharacterId;
+        readonly objectives: readonly string[];
+      }
+    | {
         readonly type: "mapUpdated";
         readonly change: "generated" | "cleared" | "moved" | "rerolled" | "locked" | "revealed";
         readonly sectorCode: string;
@@ -282,6 +298,23 @@ export type Action =
   | (ActionBase & { readonly type: "passMoxie"; readonly rollId: RollId; readonly characterId: CharacterId })
   | (ActionBase & { readonly type: "closeMoxie"; readonly rollId: RollId })
   | (ActionBase & { readonly type: "cancelRoll"; readonly rollId: RollId })
+  // Missions (D10). GM only.
+  | (ActionBase & { readonly type: "setMissionPack"; readonly pack: MissionPack })
+  | (ActionBase & {
+      readonly type: "generateMission";
+      readonly excludeAi: boolean;
+      /** Each character's society and service group as content ids (the engine knows the rest). */
+      readonly keys: Readonly<Record<CharacterId, Readonly<Partial<Record<"society" | "group", string>>>>>;
+      readonly names: readonly string[];
+      readonly roomNames: Readonly<Record<string, string>>;
+    })
+  | (ActionBase & { readonly type: "rerollMissionSlot"; readonly slotId: string })
+  | (ActionBase & { readonly type: "offerMissionOptions"; readonly slotId: string })
+  | (ActionBase & { readonly type: "pickMissionOption"; readonly slotId: string; readonly index: number })
+  | (ActionBase & { readonly type: "editMissionSlot"; readonly slotId: string; readonly value?: string; readonly locked?: boolean; readonly audience?: SectionAudience })
+  | (ActionBase & { readonly type: "rerollMission" })
+  | (ActionBase & { readonly type: "issueMission" })
+  | (ActionBase & { readonly type: "clearMission" })
   // Sectors and floors (D22). GM only.
   | (ActionBase & {
       readonly type: "generateSector";

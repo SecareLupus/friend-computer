@@ -116,7 +116,15 @@ export function chatDataFor(
     case "nodeRolled":
       return card(rollCardHtml(event.result, event.label), event.by.kind === "gm" ? "Friend Computer" : nameOf(event.by.playerId));
     case "noteSent":
+    case "objectiveIssued":
       return undefined; // always addressed to someone: delivered privately
+    case "missionUpdated":
+      return undefined;
+    case "missionIssued": {
+      const b = event.briefing;
+      const parts = b.sections.map((s) => `<p><em>${escapeHtml(s.title)}</em> — ${escapeHtml(s.text).replace(/\n/g, "<br>")}</p>`).join("");
+      return card(`<div class="fc-card fc-briefing"><strong>${escapeHtml(b.title)}</strong>${parts}</div>`);
+    }
     case "combatUpdated": {
       const c = event.combat;
       if (event.change === "endCombat") return card(`<div class="fc-card"><strong>Combat over.</strong></div>`);
@@ -173,6 +181,8 @@ export function chatDataFor(
 export function privateLine(event: GameEvent, characterName: (id: string) => string, userName: (id: string) => string): string | undefined {
   if (event.audience.kind === "gm" || event.audience.kind === "all") return undefined;
   switch (event.type) {
+    case "objectiveIssued":
+      return `Secret objectives for ${characterName(event.characterId)}: ${event.objectives.map((o) => `• ${o}`).join(" ")}`;
     case "noteSent": {
       const from = event.by.kind === "gm" ? "Friend Computer" : userName(event.by.playerId);
       return `Note from ${from} to ${event.to.map(userName).join(", ")}: ${event.text}`;

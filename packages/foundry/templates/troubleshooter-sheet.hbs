@@ -38,12 +38,12 @@
     {{#each sheet.c.buttons.violence}}<div>Violence: {{this}}</div>{{/each}}
     {{#each sheet.c.buttons.treason}}<div>Treason: {{this}}</div>{{/each}}
   </fieldset>
-  {{#if sheet.c.missionObjective}}<p><strong>Mission:</strong> {{sheet.c.missionObjective}}</p>{{/if}}
+  {{#if sheet.c.objectives}}<fieldset><legend>Objectives</legend>{{#each sheet.c.objectives}}<div>{{this}}</div>{{/each}}</fieldset>{{/if}}
   {{#if sheet.secret}}
   <fieldset class="fc-secret">
     <legend>The naughty side (only you and the GM)</legend>
     {{#if sheet.secret.society}}<div>Secret society: {{sheet.secret.society}}</div>{{/if}}
-    {{#if sheet.secret.secretObjective}}<div>Secret objective: {{sheet.secret.secretObjective}}</div>{{/if}}
+    {{#each sheet.secret.objectives}}<div>Secret objective: {{this}}</div>{{/each}}
     {{#if sheet.secret.mutantPower}}<div>Mutant power: {{sheet.secret.mutantPower}}</div>{{/if}}
     {{#each sheet.secret.treasonousGear}}<div>Treasonous: {{name}} — Level {{level}}</div>{{/each}}
     {{#each sheet.secret.evidence}}<div>Evidence: {{this}}</div>{{/each}}
