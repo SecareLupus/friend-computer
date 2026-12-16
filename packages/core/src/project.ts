@@ -43,18 +43,57 @@ export interface Mirror {
   readonly map?: PublicMap;
 }
 
+/** One floor placed on the map, offsets in squares. */
+export interface PlacedFloor {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly floor: Floor;
+}
+
+/**
+ * What a VTT draws: floors mode is the team's subsector alone; full scale is every
+ * generated chunk in place on the sector grid. Secrets removed (D22).
+ */
 export interface PublicMap {
   readonly sectorCode: string;
-  readonly subsectorId: string;
-  readonly subsectorName: string;
-  readonly floor: Floor;
+  /** Which VTT scene: "<code>/<subsector>" or "<code>/full". */
+  readonly key: string;
+  readonly name: string;
+  /** Map size in squares. */
+  readonly width: number;
+  readonly height: number;
+  readonly current: string;
+  readonly floors: readonly PlacedFloor[];
 }
 
 export function projectMap(state: GameState): PublicMap | undefined {
   const sector = state.sector;
   const sub = sector?.subsectors.find((s) => s.id === sector.current);
   if (!sector || !sub?.floor) return undefined;
-  return { sectorCode: sector.code, subsectorId: sub.id, subsectorName: sub.name, floor: publicFloor(sub.floor) };
+  const full = sector.fullScale;
+  if (!full) {
+    return {
+      sectorCode: sector.code,
+      key: `${sector.code}/${sub.id}`,
+      name: `Sector ${sector.code} — ${sub.name}`,
+      width: sub.floor.width,
+      height: sub.floor.height,
+      current: sub.id,
+      floors: [{ id: sub.id, x: 0, y: 0, floor: publicFloor(sub.floor) }],
+    };
+  }
+  return {
+    sectorCode: sector.code,
+    key: `${sector.code}/full`,
+    name: `Sector ${sector.code} (full scale)`,
+    width: full.cols * full.chunkSize,
+    height: full.rows * full.chunkSize,
+    current: sub.id,
+    floors: sector.subsectors.flatMap((s) =>
+      s.floor ? [{ id: s.id, x: (s.col ?? 0) * full.chunkSize, y: (s.row ?? 0) * full.chunkSize, floor: publicFloor(s.floor) }] : [],
+    ),
+  };
 }
 
 export function publicCharacter(c: Character): PublicCharacter {

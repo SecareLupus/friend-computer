@@ -42,7 +42,22 @@ export interface RoomType {
   readonly hub?: boolean;
   /** This room joins subsectors (one per subsector that has such a link). */
   readonly link?: LinkKind;
+  /** Full scale: one room per this many citizens (of these clearances, or everyone). */
+  readonly serves?: { readonly citizens: number; readonly clearances?: readonly Clearance[] };
 }
+
+/** Share of a sector's citizens at each clearance (pp. 63–64; Red–Yellow split is ours). */
+export type PopulationMix = Readonly<Partial<Record<Clearance, number>>>;
+export const BOOK_POPULATION_MIX: PopulationMix = {
+  infrared: 0.8,
+  red: 0.11,
+  orange: 0.05,
+  yellow: 0.0222,
+  green: 0.01,
+  blue: 0.005,
+  indigo: 0.003,
+  violet: 0.0008,
+};
 
 /** Reweights the room table: tier overrides (or "never") and count overrides. */
 export interface SectorPreset {
@@ -50,6 +65,8 @@ export interface SectorPreset {
   readonly name: string;
   readonly tiers?: Readonly<Record<string, RoomTier | "never">>;
   readonly counts?: Readonly<Record<string, readonly [number, number]>>;
+  /** Full scale: the clearance mix; defaults to the book's. */
+  readonly population?: PopulationMix;
 }
 
 export interface MapTables {
@@ -127,12 +144,26 @@ export interface Floor {
   readonly revealed: readonly string[];
 }
 
+export const SIDES = ["north", "south", "east", "west"] as const;
+export type Side = (typeof SIDES)[number];
+
+/** Full scale: a hallway crossing a chunk edge, `at` squares along it (centre line). */
+export interface Anchor {
+  readonly side: Side;
+  readonly at: number;
+  readonly kind: HallwayKind;
+}
+
+/** A subsector (floors mode) or a chunk of a full-scale sector (with col, row, anchors). */
 export interface Subsector {
   readonly id: string;
   readonly name: string;
   readonly roomTypeIds: readonly string[];
   readonly links: readonly FloorLink[];
   readonly floor?: Floor;
+  readonly col?: number;
+  readonly row?: number;
+  readonly anchors?: readonly Anchor[];
 }
 
 export interface Sector {
@@ -143,6 +174,8 @@ export interface Sector {
   readonly subsectors: readonly Subsector[];
   /** Where the team is. */
   readonly current: string;
+  /** Full scale: chunks on a grid of square floors this many squares wide. */
+  readonly fullScale?: { readonly population: number; readonly cols: number; readonly rows: number; readonly chunkSize: number };
 }
 
 // --- validation of GM-supplied tables -------------------------------------------------------------
@@ -169,9 +202,19 @@ export function validRoomType(t: unknown): t is RoomType {
     ["never", "sometimes", "always"].includes(r.secret as string) &&
     (r.deadzone === undefined || (typeof r.deadzone === "number" && r.deadzone >= 0 && r.deadzone <= 1)) &&
     (r.hub === undefined || typeof r.hub === "boolean") &&
-    (r.link === undefined || LINK_KINDS.includes(r.link))
+    (r.link === undefined || LINK_KINDS.includes(r.link)) &&
+    (r.serves === undefined ||
+      (typeof r.serves === "object" &&
+        r.serves !== null &&
+        Number.isInteger(r.serves.citizens) &&
+        r.serves.citizens >= 1 &&
+        r.serves.citizens <= 100000 &&
+        (r.serves.clearances === undefined || (Array.isArray(r.serves.clearances) && r.serves.clearances.every((c) => CLEARANCES.includes(c))))))
   );
 }
+
+const validMix = (m: unknown): boolean =>
+  typeof m === "object" && m !== null && Object.entries(m).every(([k, v]) => CLEARANCES.includes(k as Clearance) && typeof v === "number" && v >= 0 && v <= 1);
 
 export function validMapTables(t: unknown): t is MapTables {
   const m = t as Partial<MapTables>;
@@ -188,7 +231,8 @@ export function validMapTables(t: unknown): t is MapTables {
     typeof p.id === "string" &&
     typeof p.name === "string" &&
     Object.entries(p.tiers ?? {}).every(([id, tier]) => ids.has(id) && (tier === "never" || ROOM_TIERS.includes(tier))) &&
-    Object.entries(p.counts ?? {}).every(([id, c]) => ids.has(id) && isSize(c, 1, 6))
+    Object.entries(p.counts ?? {}).every(([id, c]) => ids.has(id) && isSize(c, 1, 6)) &&
+    (p.population === undefined || validMix(p.population))
   );
 }
 
@@ -398,4 +442,112 @@ export function floorWalls(f: Floor): WallSegment[] {
     });
   }
   return out;
+}
+
+// --- full scale (D22): a whole sector sized for its population, laid out in chunks ---------------
+
+export const MIN_POPULATION = 500;
+export const MAX_POPULATION = 50000;
+/** Cap per room type, so a huge sector stays playable to generate. */
+const MAX_PER_TYPE = 60;
+
+/** Citizens at each clearance. */
+export function populationByClearance(population: number, mix: PopulationMix = BOOK_POPULATION_MIX): Record<Clearance, number> {
+  const total = CLEARANCES.reduce((s, c) => s + (mix[c] ?? 0), 0) || 1;
+  return Object.fromEntries(CLEARANCES.map((c) => [c, Math.round((population * (mix[c] ?? 0)) / total)])) as Record<Clearance, number>;
+}
+
+/**
+ * The capacity model: how many of each room a sector of this population needs. Types with
+ * `serves` scale with the citizens they serve (if their tier's chance says the sector has
+ * them at all); the rest appear as in floors mode, scaled by size of sector.
+ */
+export function fullScaleRooms(rng: RngCursor, types: readonly RoomType[], population: number, mix?: PopulationMix): string[] {
+  const people = populationByClearance(population, mix);
+  const out: string[] = [];
+  const scale = Math.max(1, Math.round(population / 2500));
+  for (const t of types) {
+    if (t.link === "lift") continue;
+    // A sector of thousands has everything it should; Might and Rarely stay a matter of chance.
+    const certain = t.tier === "must" || (t.tier === "should" && t.serves !== undefined);
+    if (!certain && !chance(rng, TIER_CHANCE[t.tier])) continue;
+    let n: number;
+    if (t.serves) {
+      const served = t.serves.clearances ? t.serves.clearances.reduce((s, c) => s + people[c], 0) : population;
+      n = served === 0 ? 0 : Math.ceil(served / t.serves.citizens);
+    } else {
+      const [lo, hi] = t.count ?? [1, 1];
+      n = 0;
+      for (let i = 0; i < scale; i++) n += rng.int(lo, hi);
+    }
+    for (let i = 0; i < Math.min(n, MAX_PER_TYPE); i++) out.push(t.id);
+  }
+  return out;
+}
+
+/** Rooms per chunk, roughly. */
+export const ROOMS_PER_CHUNK = 9;
+
+export function planFullSector(rng: RngCursor, tables: MapTables, code: string, population: number): Sector {
+  const types = presetTypes(tables);
+  const byId: Record<string, RoomType> = Object.fromEntries(types.map((t) => [t.id, t]));
+  const rooms = fullScaleRooms(rng, types, population, tables.preset?.population);
+  const chunks = Math.max(2, Math.ceil(rooms.length / ROOMS_PER_CHUNK));
+  const cols = Math.ceil(Math.sqrt(chunks));
+  const rows = Math.ceil(chunks / cols);
+  const n = cols * rows;
+  // Deal largest rooms first into the least-filled chunk (random among ties), so areas even out.
+  const area = (id: string) => {
+    const t = byId[id];
+    const side = t ? (t.size[0] + t.size[1]) / 2 : 6;
+    return (side + 6) * (side + 6);
+  };
+  const load = new Array<number>(n).fill(0);
+  const dealt: string[][] = Array.from({ length: n }, () => []);
+  const order = rooms.map((id) => ({ id, a: area(id), k: rng.int(0, 1_000_000) })).sort((p, q) => q.a - p.a || p.k - q.k);
+  for (const { id, a } of order) {
+    const min = Math.min(...load);
+    const ties = load.flatMap((l, i) => (l === min ? [i] : []));
+    const i = ties[rng.int(0, ties.length - 1)] as number;
+    load[i] = (load[i] ?? 0) + a;
+    dealt[i]?.push(id);
+  }
+  const chunkSize = Math.ceil(Math.sqrt(Math.max(...load) * 2.4));
+  // Crossings on every shared edge: one or two, standard or busy, away from the corners.
+  const anchors: Anchor[][] = Array.from({ length: n }, () => []);
+  const cross = (a: number, b: number, sideA: Side, sideB: Side) => {
+    const count = chance(rng, 0.5) ? 2 : 1;
+    const slots = count === 2 ? [[12, Math.floor(chunkSize / 2) - 4], [Math.floor(chunkSize / 2) + 4, chunkSize - 12]] : [[12, chunkSize - 12]];
+    for (const [lo, hi] of slots) {
+      const kind = chance(rng, 0.3) ? "busy" : "standard";
+      const at = rng.int(lo as number, hi as number);
+      anchors[a]?.push({ side: sideA, at, kind });
+      anchors[b]?.push({ side: sideB, at, kind });
+    }
+  };
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const i = r * cols + c;
+      if (c + 1 < cols) cross(i, i + 1, "east", "west");
+      if (r + 1 < rows) cross(i, i + cols, "south", "north");
+    }
+  }
+  for (const t of tables.roomTypes) if (t.link !== undefined && byId[t.id] === undefined) byId[t.id] = t;
+  const id = (i: number) => `c${String(i % cols)}-${String(Math.floor(i / cols))}`;
+  return {
+    code,
+    ...(tables.preset !== undefined && { presetId: tables.preset.id }),
+    roomTypes: byId,
+    subsectors: dealt.map((ids, i) => ({
+      id: id(i),
+      name: `Block ${String.fromCharCode(65 + Math.floor(i / cols))}${String((i % cols) + 1)}`,
+      roomTypeIds: ids,
+      links: [],
+      col: i % cols,
+      row: Math.floor(i / cols),
+      anchors: anchors[i] ?? [],
+    })),
+    current: id(0),
+    fullScale: { population, cols, rows, chunkSize },
+  };
 }

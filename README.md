@@ -60,7 +60,8 @@ start the next mission in the same game for a campaign.
 The console's **Sector** panel generates a self-sufficient sector of rooms and hallways
 and puts the team's floor into Foundry as a Scene with walls and doors. Secret rooms,
 passages, doors and air ducts stay on the GM's map until you tick them to show players.
-Click rooms to lock them before re-rolling a floor.
+Click rooms to lock them before re-rolling a floor. Choose **Full scale** for a whole sector sized for
+its population; it is built block by block as the team moves.
 
 To let players make their own Troubleshooters, start **Character creation** in the
 console with the players who are connected. Each player fills in their own from the Friend Computer panel in

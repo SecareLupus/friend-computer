@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   floorRequestFor,
   generateFloor,
+  planFullSector,
   planSector,
+  populationByClearance,
   presetTypes,
   reachableRooms,
   RngCursor,
@@ -85,5 +87,39 @@ describe("sector generator (property checks over many seeds)", () => {
       return generateFloor(rng, floorRequestFor(sector.subsectors[0]!, sector.roomTypes));
     };
     expect(make()).toEqual(make());
+  });
+});
+
+describe("full scale (D22)", () => {
+  it("sizes rooms by population: twice the citizens, about twice the dormitories", () => {
+    const count = (pop: number, id: string) =>
+      planFullSector(new RngCursor(seedRng("cap")), { roomTypes: ROOM_TYPES }, "ABC", pop).subsectors.flatMap((c) => c.roomTypeIds).filter((r) => r === id).length;
+    const people = populationByClearance(4000);
+    expect(count(4000, "redDormitory")).toBe(Math.ceil(people.red / 30));
+    expect(count(8000, "infraredHousing")).toBeGreaterThan(count(4000, "infraredHousing"));
+    expect(count(4000, "messHall")).toBeGreaterThan(5);
+  });
+
+  it("chunks: every room placed, everything reachable, and each crossing appears on both sides of its edge", () => {
+    const rng = new RngCursor(seedRng("chunks"));
+    const sector = planFullSector(rng, { roomTypes: ROOM_TYPES, preset: SECTOR_PRESETS[0] }, "ABC", 2500);
+    const fs = sector.fullScale!;
+    const floors = new Map(sector.subsectors.map((c) => [c.id, generateFloor(rng, floorRequestFor(c, sector.roomTypes, [], fs.chunkSize))]));
+    const open = new Set<string>();
+    for (const c of sector.subsectors) {
+      const f = floors.get(c.id)!;
+      expect(f.width).toBe(fs.chunkSize);
+      expect(f.rooms).toHaveLength(c.roomTypeIds.length);
+      expect(reachableRooms(f).size).toBe(f.rooms.filter((r) => !r.secret).length);
+      // Border openings in sector coordinates.
+      for (const d of f.doors.filter((x) => x.kind === "open" && (x.dir === "v" ? x.x === 0 || x.x === fs.chunkSize : x.y === 0 || x.y === fs.chunkSize))) {
+        const gx = d.x + c.col! * fs.chunkSize;
+        const gy = d.y + c.row! * fs.chunkSize;
+        const key = `${d.dir}:${String(gx)}:${String(gy)}:${String(d.length)}`;
+        if (open.has(key)) open.delete(key);
+        else open.add(key);
+      }
+    }
+    expect([...open]).toEqual([]);
   });
 });

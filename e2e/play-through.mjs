@@ -374,6 +374,25 @@ try {
     await p3.page.waitForFunction(() => game.messages.contents.some((m) => m.content.includes("Subsector")), null, { timeout: 10000 });
     return await p2.page.evaluate(() => game.scenes.find((s) => s.active).name);
   });
+  await step("full scale: a 3,000-citizen sector; Foundry gets one Scene with the first blocks in place", async () => {
+    await popup.locator("#sector select[aria-label='Map size']").selectOption("full");
+    await popup.locator("#sector input[aria-label='Citizens']").fill("3000");
+    await popup.locator("#sector input[aria-label='Citizens']").dispatchEvent("change");
+    await popup.locator("#sector button", { hasText: "New sector" }).click();
+    await popup.waitForSelector("#sector svg.sector .chunk.current", { timeout: 15000 });
+    await p2.page.waitForFunction(() => { const s = game.scenes.find((x) => x.active); return s && String(s.getFlag("friend-computer", "map")).endsWith("/full") && s.walls.size > 0; }, null, { timeout: 30000 });
+    const parts = await p2.page.evaluate(() => Object.keys(game.scenes.find((x) => x.active).getFlag("friend-computer", "parts")).length);
+    const generated = await popup.locator("#sector svg.sector .chunk:not(.pending)").count();
+    if (parts !== generated) throw new Error(`scene has ${parts} blocks, console ${generated}`);
+    return `${parts} blocks in the Scene`;
+  });
+  await step("full scale: the team moves to a far block; only new blocks are added to the same Scene", async () => {
+    const before = await p2.page.evaluate(() => { const s = game.scenes.find((x) => x.active); return { id: s.id, parts: Object.keys(s.getFlag("friend-computer", "parts")).length }; });
+    await popup.locator("#sector svg.sector .chunk.pending").first().dispatchEvent("click");
+    await p2.page.waitForFunction((b) => { const s = game.scenes.find((x) => x.active); return s.id === b.id && Object.keys(s.getFlag("friend-computer", "parts")).length > b.parts; }, before, { timeout: 30000 });
+    const after = await p2.page.evaluate(() => Object.keys(game.scenes.find((x) => x.active).getFlag("friend-computer", "parts")).length);
+    return `${before.parts} → ${after} blocks`;
+  });
   await step("final check: no secret in any Foundry document on either player's client", async () => {
     await noLeak(p3.page, P3_NAME, ["PURGE", "Pyrokinesis"]);
     await noLeak(p2.page, P2_NAME, ["Communists", "Telepathy", `${RUN}-secret`]);

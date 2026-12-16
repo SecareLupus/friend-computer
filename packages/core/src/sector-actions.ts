@@ -1,5 +1,5 @@
 import { floorRequestFor, generateFloor } from "./floor.js";
-import { planSector, validMapTables, type Floor, type Sector, type Subsector } from "./map.js";
+import { MAX_POPULATION, MIN_POPULATION, planFullSector, planSector, validMapTables, type Floor, type Sector, type Subsector } from "./map.js";
 import { randomSectorCode } from "./random.js";
 import { RngCursor } from "./rng.js";
 import type { GameState } from "./state.js";
@@ -20,7 +20,14 @@ const withSub = (sector: Sector, sub: Subsector): Sector => ({ ...sector, subsec
 
 function rollFloor(rng: RngCursor, sector: Sector, sub: Subsector): Subsector {
   const fixed = sub.floor?.rooms.filter((r) => r.locked === true) ?? [];
-  return { ...sub, floor: generateFloor(rng, floorRequestFor(sub, sector.roomTypes, fixed)) };
+  return { ...sub, floor: generateFloor(rng, floorRequestFor(sub, sector.roomTypes, fixed, sector.fullScale?.chunkSize)) };
+}
+
+/** Full scale: the chunk and its four neighbours, so the team can see past each crossing. */
+export function chunksAround(sector: Sector, sub: Subsector): Subsector[] {
+  if (!sector.fullScale || sub.col === undefined || sub.row === undefined) return [sub];
+  const { col, row } = sub;
+  return sector.subsectors.filter((s) => s.col !== undefined && s.row !== undefined && Math.abs(s.col - col) + Math.abs(s.row - row) <= 1);
 }
 
 /** Ids the GM can reveal: secret rooms, passages, secret doors, ducts. */
@@ -38,11 +45,17 @@ export function applySectorAction(state: GameState, action: SectorAction): Secto
   const gmOnly = { kind: "gm" } as const;
   if (action.type === "generateSector") {
     if (!validMapTables(action.tables)) return "invalid room tables";
+    const population = action.population;
+    if (population !== undefined && (!Number.isInteger(population) || population < MIN_POPULATION || population > MAX_POPULATION)) {
+      return `population must be ${String(MIN_POPULATION)}–${String(MAX_POPULATION)}`;
+    }
     const rng = new RngCursor(state.rng);
-    const planned = planSector(rng, action.tables, randomSectorCode(rng));
+    const code = randomSectorCode(rng);
+    const planned = population === undefined ? planSector(rng, action.tables, code) : planFullSector(rng, action.tables, code, population);
     const first = planned.subsectors[0];
     if (!first) return "empty sector";
-    const sector = withSub(planned, rollFloor(rng, planned, first));
+    let sector = planned;
+    for (const s of chunksAround(planned, first)) sector = withSub(sector, rollFloor(rng, sector, s));
     return {
       state: { ...state, rng: rng.state, sector },
       content: [{ type: "mapUpdated", by: action.by, audience: gmOnly, change: "generated", sectorCode: sector.code, subsectorId: first.id }],
@@ -60,8 +73,8 @@ export function applySectorAction(state: GameState, action: SectorAction): Secto
   switch (action.type) {
     case "goToSubsector": {
       const rng = new RngCursor(state.rng);
-      const ready = sub.floor ? sub : rollFloor(rng, sector, sub);
-      const next = { ...withSub(sector, ready), current: sub.id };
+      let next: Sector = { ...sector, current: sub.id };
+      for (const s of chunksAround(sector, sub)) if (!s.floor) next = withSub(next, rollFloor(rng, next, s));
       return {
         state: { ...state, rng: rng.state, sector: next },
         content: [{ type: "mapUpdated", by: action.by, audience: { kind: "all" }, change: "moved", sectorCode: sector.code, subsectorId: sub.id, subsectorName: sub.name }],

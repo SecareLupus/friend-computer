@@ -1,5 +1,18 @@
 import { ROOM_TYPES, SECTOR_PRESETS } from "@friend-computer/content";
-import { floorWalls, publicFloor, secretIds, SQUARE_METRES, type Action, type Floor, type GameState, type MapTables, type Room } from "@friend-computer/core";
+import {
+  floorWalls,
+  MAX_POPULATION,
+  MIN_POPULATION,
+  publicFloor,
+  secretIds,
+  SQUARE_METRES,
+  type Action,
+  type Floor,
+  type GameState,
+  type MapTables,
+  type Room,
+  type Sector,
+} from "@friend-computer/core";
 import { h, options } from "./dom.js";
 
 /** The console's Sector panel (D22): generate, move, re-roll with locks, reveal secrets. */
@@ -9,7 +22,7 @@ const SVG = "http://www.w3.org/2000/svg";
 const CELL = 6;
 
 /** UI state that survives re-renders. */
-const ui = { presetId: SECTOR_PRESETS[0]?.id ?? "", selected: "", playersView: false };
+const ui = { presetId: SECTOR_PRESETS[0]?.id ?? "", selected: "", playersView: false, fullScale: false, population: 5000 };
 
 export function mapTables(presetId: string): MapTables {
   const preset = SECTOR_PRESETS.find((p) => p.id === presetId);
@@ -68,21 +81,31 @@ export function sectorPanel(state: GameState, submit: (a: Action) => void): HTML
   const sector = state.sector;
   const preset = h("select", { "aria-label": "Sector preset" }, ...options(SECTOR_PRESETS.map((p) => [p.id, p.name] as const), ui.presetId));
   preset.addEventListener("change", () => (ui.presetId = preset.value));
+  const mode = h("select", { "aria-label": "Map size" }, ...options([["floors", "Floors (rogue-lite)"], ["full", "Full scale (open world)"]], ui.fullScale ? "full" : "floors"));
+  const population = h("input", { type: "number", min: MIN_POPULATION, max: MAX_POPULATION, step: 500, value: ui.population, class: "num", "aria-label": "Citizens" });
+  const populationLabel = h("label", { class: "inline", hidden: !ui.fullScale }, population, " citizens");
+  mode.addEventListener("change", () => {
+    ui.fullScale = mode.value === "full";
+    populationLabel.hidden = !ui.fullScale;
+  });
+  population.addEventListener("change", () => (ui.population = Number(population.value)));
   const generate = h(
     "button",
     {
       type: "button",
       class: sector ? "" : "primary",
       onclick: () => {
-        if (!sector || confirm(`Replace sector ${sector.code}? Its floors are discarded.`)) submit({ type: "generateSector", by: GM, tables: mapTables(ui.presetId) });
+        if (sector && !confirm(`Replace sector ${sector.code}? Its floors are discarded.`)) return;
+        submit({ type: "generateSector", by: GM, tables: mapTables(ui.presetId), ...(ui.fullScale && { population: ui.population }) });
       },
     },
     sector ? "New sector" : "Generate a sector",
   );
-  const head = h("div", { class: "actions" }, preset, generate);
+  const head = h("div", { class: "actions" }, preset, mode, populationLabel, generate);
   if (!sector) return h("div", {}, head, h("p", { class: "meta" }, "No sector yet. One click makes a self-sufficient sector and the first subsector's floor."));
 
   const sub = sector.subsectors.find((s) => s.id === sector.current);
+  if (sector.fullScale) return fullScalePanel(sector, head, submit);
   const subs = h(
     "ul",
     { class: "subsectors" },
@@ -158,4 +181,58 @@ export function sectorPanel(state: GameState, submit: (a: Action) => void): HTML
     host,
     reveal,
   );
+}
+
+/** Full scale: the whole sector grid; generated chunks drawn in place, the rest as outlines. Click a chunk to move the team. */
+function fullScalePanel(sector: Sector, head: HTMLElement, submit: (a: Action) => void): HTMLElement {
+  const fs = sector.fullScale;
+  if (!fs) return head;
+  const S = fs.chunkSize * CELL;
+  const root = svg("svg", { viewBox: `0 0 ${String(fs.cols * S)} ${String(fs.rows * S)}`, class: "floor sector", role: "img", "aria-label": "Sector map" });
+  for (const c of sector.subsectors) {
+    const x = (c.col ?? 0) * S;
+    const y = (c.row ?? 0) * S;
+    const g = svg("g", { class: `chunk${c.id === sector.current ? " current" : ""}${c.floor ? "" : " pending"}`, "data-chunk": c.id });
+    if (c.floor) {
+      const inner = floorSvg(ui.playersView ? publicFloor(c.floor) : c.floor);
+      inner.setAttribute("x", String(x));
+      inner.setAttribute("y", String(y));
+      inner.setAttribute("width", String(S));
+      inner.setAttribute("height", String(S));
+      g.append(inner);
+    }
+    g.append(svg("rect", { x, y, width: S, height: S, class: "chunk-frame" }));
+    g.append(svg("text", { x: x + 8, y: y + 20, class: "chunk-label" }, `${c.name} · ${String(c.roomTypeIds.length)} rooms${c.floor ? "" : " (not generated)"}`));
+    g.addEventListener("click", () => {
+      if (c.id !== sector.current) submit({ type: "goToSubsector", by: GM, subsectorId: c.id });
+    });
+    root.append(g);
+  }
+  const current = sector.subsectors.find((c) => c.id === sector.current);
+  const generated = sector.subsectors.filter((c) => c.floor).length;
+  const view = h("input", { type: "checkbox", checked: ui.playersView });
+  view.addEventListener("change", () => {
+    ui.playersView = view.checked;
+    host.replaceChildren(fullScalePanel(sector, head, submit));
+  });
+  const host = h(
+    "div",
+    {},
+    head,
+    h(
+      "p",
+      {},
+      h("strong", {}, `Sector ${sector.code}, full scale`),
+      ` — ${fs.population.toLocaleString()} citizens, ${String(fs.cols)} × ${String(fs.rows)} blocks of ${String(Math.round(fs.chunkSize * SQUARE_METRES))} m; ${String(generated)} generated. The team is in ${current?.name ?? "?"}.`,
+    ),
+    h(
+      "div",
+      { class: "actions" },
+      current ? h("button", { type: "button", onclick: () => submit({ type: "rerollFloor", by: GM, subsectorId: current.id }) }, `Re-roll ${current.name}`) : "",
+      h("label", { class: "inline" }, view, " Show what players see"),
+      h("span", { class: "meta" }, "Click a block to move the team there; it and its neighbours are generated."),
+    ),
+    root,
+  );
+  return host;
 }

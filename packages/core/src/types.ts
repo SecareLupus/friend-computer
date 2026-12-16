@@ -283,7 +283,12 @@ export type Action =
   | (ActionBase & { readonly type: "closeMoxie"; readonly rollId: RollId })
   | (ActionBase & { readonly type: "cancelRoll"; readonly rollId: RollId })
   // Sectors and floors (D22). GM only.
-  | (ActionBase & { readonly type: "generateSector"; readonly tables: MapTables })
+  | (ActionBase & {
+      readonly type: "generateSector";
+      readonly tables: MapTables;
+      /** Full scale (D22): a whole sector sized for this many citizens, generated in chunks. Omit for floors. */
+      readonly population?: number;
+    })
   | (ActionBase & { readonly type: "clearSector" })
   | (ActionBase & { readonly type: "goToSubsector"; readonly subsectorId: string })
   | (ActionBase & { readonly type: "rerollFloor"; readonly subsectorId: string })

@@ -64,7 +64,7 @@ describe("sector actions (D22)", () => {
     const secret = f.rooms.find((r) => r.secret);
     if (!secret) throw new Error("expected a secret room");
     const mirror = projectMirror(s, ["p"]);
-    const pub = mirror.map?.floor;
+    const pub = mirror.map?.floors[0]?.floor;
     expect(pub?.rooms.some((r) => r.id === secret.id)).toBe(false);
     expect(pub?.ducts).toEqual([]);
     expect(pub?.doors.some((d) => d.kind === "secret")).toBe(false);
@@ -72,8 +72,26 @@ describe("sector actions (D22)", () => {
     expect(JSON.stringify(mirror.views)).not.toContain(secret.id);
     expect(JSON.stringify(pub)).not.toContain("deadzone\":true");
     s = run(s, { type: "revealMapFeature", by: gm, subsectorId: "s1", featureId: secret.id, revealed: true });
-    expect(projectMirror(s, []).map?.floor.rooms.some((r) => r.id === secret.id)).toBe(true);
+    expect(projectMirror(s, []).map?.floors[0]?.floor.rooms.some((r) => r.id === secret.id)).toBe(true);
     expect(apply(s, { type: "revealMapFeature", by: gm, subsectorId: "s1", featureId: f.rooms.find((r) => !r.secret)?.id ?? "", revealed: true }).ok).toBe(false);
+  });
+});
+
+describe("full scale", () => {
+  it("validates population; generates the first chunk with its neighbours, more as the team moves", () => {
+    const big: MapTables = { roomTypes: tables.roomTypes.map((r) => (r.id === "dorm" ? { ...r, serves: { citizens: 40 } } : r)) };
+    expect(apply(createGameState("f"), { type: "generateSector", by: gm, tables: big, population: 100 }).ok).toBe(false);
+    const s = run(createGameState("f"), { type: "generateSector", by: gm, tables: big, population: 2000 });
+    const chunks = s.sector?.subsectors ?? [];
+    expect(s.sector?.fullScale).toMatchObject({ population: 2000 });
+    expect(chunks.length).toBeGreaterThanOrEqual(4);
+    const near = (a: (typeof chunks)[0], b: (typeof chunks)[0]) => Math.abs((a.col ?? 0) - (b.col ?? 0)) + Math.abs((a.row ?? 0) - (b.row ?? 0)) <= 1;
+    const first = chunks[0]!;
+    for (const c of chunks) expect(c.floor !== undefined).toBe(near(c, first));
+    const far = chunks.find((c) => !c.floor)!;
+    const moved = run(s, { type: "goToSubsector", by: gm, subsectorId: far.id });
+    for (const c of moved.sector?.subsectors ?? []) if (near(c, far)) expect(c.floor).toBeDefined();
+    expect(projectMirror(moved, []).map?.key).toBe(`${s.sector?.code ?? ""}/full`);
   });
 });
 

@@ -12,6 +12,7 @@ import {
   type HallwayKind,
   type Room,
   type RoomType,
+  type Anchor,
 } from "./map.js";
 import type { RngCursor } from "./rng.js";
 
@@ -28,6 +29,9 @@ export interface FloorRequest {
   readonly types: Readonly<Record<string, RoomType>>;
   /** Locked rooms from a previous roll: kept exactly. */
   readonly fixed?: readonly Room[];
+  /** Full scale: a square chunk of exactly this many squares, with hallways leaving at the anchors. */
+  readonly size?: number;
+  readonly anchors?: readonly Anchor[];
 }
 
 /** Gap kept between rooms, in squares: room for a busy hallway and its walls. */
@@ -120,6 +124,13 @@ export function generateFloor(rng: RngCursor, req: FloorRequest): Floor {
     width = Math.max(width, r.w + 2 * MARGIN);
     height = Math.max(height, r.h + 2 * MARGIN);
   }
+  const chunk = req.size !== undefined;
+  if (req.size !== undefined) {
+    width = req.size;
+    height = req.size;
+  }
+  // Chunks keep rooms clear of the edges, where the crossings come in.
+  const edgeGap = chunk ? MARGIN : 2;
 
   // --- placement (largest first; grow the map if crowded) ------------------------------------
   const order = wanted.map((r, i) => i).sort((a, b) => (wanted[b] as (typeof wanted)[0]).w * (wanted[b] as (typeof wanted)[0]).h - (wanted[a] as (typeof wanted)[0]).w * (wanted[a] as (typeof wanted)[0]).h);
@@ -131,7 +142,7 @@ export function generateFloor(rng: RngCursor, req: FloorRequest): Floor {
       const r = wanted[i] as (typeof wanted)[0];
       let spot: Rect | undefined;
       for (let k = 0; k < 400 && !spot; k++) {
-        const c = { x: rng.int(2, width - r.w - 2), y: rng.int(2, height - r.h - 2), w: r.w, h: r.h };
+        const c = { x: rng.int(edgeGap, width - r.w - edgeGap), y: rng.int(edgeGap, height - r.h - edgeGap), w: r.w, h: r.h };
         if ([...fixed, ...placed].every((o) => o === undefined || gapOk(o, c, MARGIN))) spot = c;
       }
       if (!spot) {
@@ -142,6 +153,17 @@ export function generateFloor(rng: RngCursor, req: FloorRequest): Floor {
     }
     if (ok) break;
     if (attempt > 20) throw new Error("could not place the rooms");
+    if (chunk) {
+      // A chunk can't grow: shrink the largest rooms that didn't fit instead.
+      for (const i of order) {
+        const r = wanted[i] as (typeof wanted)[0];
+        if (placed[i] === undefined) {
+          r.w = Math.max(r.t.size[0] > 4 ? 4 : r.t.size[0], r.w - 2);
+          r.h = Math.max(r.t.size[0] > 4 ? 4 : r.t.size[0], r.h - 2);
+        }
+      }
+      continue;
+    }
     width = Math.ceil(width * 1.15);
     height = Math.ceil(height * 1.15);
   }
@@ -184,14 +206,14 @@ export function generateFloor(rng: RngCursor, req: FloorRequest): Floor {
   };
 
   /** Carve a centre line with a square brush; record openings where it crosses between regions. */
-  const carve = (line: readonly Pt[], w: number, mark: string, kindAt: (a: string | undefined, b: string | undefined) => DoorKind) => {
+  const carve = (line: readonly Pt[], w: number, mark: string, kindAt: (a: string | undefined, b: string | undefined) => DoorKind, edge = 1) => {
     const [lo, hi] = span(w);
     for (const [x, y] of line) {
       for (let dy = -lo; dy <= hi; dy++) {
         for (let dx = -lo; dx <= hi; dx++) {
           const cx = x + dx;
           const cy = y + dy;
-          if (cx < 1 || cy < 1 || cx >= width - 1 || cy >= height - 1 || roomAt(cx, cy)) continue;
+          if (cx < edge || cy < edge || cx >= width - edge || cy >= height - edge || roomAt(cx, cy)) continue;
           const row = grid[cy] as string[];
           if (row[cx] === " ") row[cx] = mark;
         }
@@ -347,6 +369,50 @@ export function generateFloor(rng: RngCursor, req: FloorRequest): Floor {
     if (!connect(a, b, pickKind(a, b))) connect(a, b, "narrow");
   }
 
+  // --- chunk edges: each crossing runs from the edge to the nearest ordinary room ---------------
+  const borderDoors: Door[] = [];
+  for (const anchor of req.anchors ?? []) {
+    const w = HALLWAY_WIDTHS[anchor.kind];
+    const [lo] = span(w);
+    const inward: Pt = anchor.side === "west" ? [1, 0] : anchor.side === "east" ? [-1, 0] : anchor.side === "north" ? [0, 1] : [0, -1];
+    const edgeCell: Pt =
+      anchor.side === "west" ? [0, anchor.at] : anchor.side === "east" ? [width - 1, anchor.at] : anchor.side === "north" ? [anchor.at, 0] : [anchor.at, height - 1];
+    const stub: Pt[] = Array.from({ length: w + 2 }, (_, k) => [edgeCell[0] + inward[0] * k, edgeCell[1] + inward[1] * k] as Pt);
+    const end = stub[stub.length - 1] as Pt;
+    const target = normal.slice().sort((p, q) => {
+      const [px, py] = centre(p);
+      const [qx, qy] = centre(q);
+      return Math.abs(px - end[0]) + Math.abs(py - end[1]) - (Math.abs(qx - end[0]) + Math.abs(qy - end[1]));
+    })[0];
+    if (!target) continue;
+    let joined = false;
+    for (const k of [anchor.kind, "standard", "narrow"] as HallwayKind[]) {
+      const kw = HALLWAY_WIDTHS[k];
+      const ex = exitFrom(target, end, kw, kw + 1);
+      if (!ex) continue;
+      const exEnd = ex.line[ex.line.length - 1] as Pt;
+      if (!brushClear(exEnd[0], exEnd[1], kw, rooms)) continue;
+      const path = route(end, (x, y) => x === exEnd[0] && y === exEnd[1], (x, y) => (x === end[0] && y === end[1]) || brushClear(x, y, kw, rooms), 6);
+      if (!path) continue;
+      carve(stub, w, ".", () => "open", 0);
+      carve([...path, ...[...ex.line].reverse().slice(1)], kw, ".", (ra, rb) => doorKindFor(rooms.find((r) => r.id === ra || r.id === rb), k));
+      hallways.push({ id: `h${String(nextHall++)}`, kind: anchor.kind, from: target.id, to: `edge:${anchor.side}`, secret: false });
+      joined = true;
+      break;
+    }
+    if (!joined) continue;
+    const along = anchor.at - lo;
+    borderDoors.push(
+      anchor.side === "west"
+        ? { id: "", dir: "v", x: 0, y: along, length: w, kind: "open" }
+        : anchor.side === "east"
+          ? { id: "", dir: "v", x: width, y: along, length: w, kind: "open" }
+          : anchor.side === "north"
+            ? { id: "", dir: "h", x: along, y: 0, length: w, kind: "open" }
+            : { id: "", dir: "h", x: along, y: height, length: w, kind: "open" },
+    );
+  }
+
   // --- secret passages: into secret rooms, and the odd shortcut between ordinary rooms -----------
   let nextMark = 0;
   const secretPassage = (from: Room, to: Room | undefined, intoSecretRoom: boolean): boolean => {
@@ -436,6 +502,7 @@ export function generateFloor(rng: RngCursor, req: FloorRequest): Floor {
     ducts.push({ id: `v${String(nextDuct++)}`, from: a.id, to: b.id, points: [va, chance(rng, 0.5) ? [vb[0], va[1]] : [va[0], vb[1]], vb] });
   }
 
+  for (const d of borderDoors) doors.push({ ...d, id: `d${String(nextDoor++)}` });
   let floor: Floor = { width, height, rows: grid.map((r) => r.join("")), rooms, doors, hallways, ducts, revealed: [] };
 
   // --- a few ordinary doors become secret, where the room keeps another way in -------------------
@@ -450,9 +517,10 @@ export function generateFloor(rng: RngCursor, req: FloorRequest): Floor {
 
 /** The rooms a subsector's floor needs: its room types plus one room per link kind. */
 export function floorRequestFor(
-  sub: { readonly roomTypeIds: readonly string[]; readonly links: readonly FloorLink[] },
+  sub: { readonly roomTypeIds: readonly string[]; readonly links: readonly FloorLink[]; readonly anchors?: readonly Anchor[] },
   types: Readonly<Record<string, RoomType>>,
   fixed: readonly Room[] = [],
+  chunkSize?: number,
 ): FloorRequest {
   const rooms: { typeId: string; links?: FloorLink[] }[] = [];
   const kinds = [...new Set(sub.links.map((l) => l.kind))];
@@ -466,5 +534,5 @@ export function floorRequestFor(
     if (i >= 0) left.splice(i, 1);
   }
   for (const id of left) rooms.push({ typeId: id });
-  return { rooms, types, fixed };
+  return { rooms, types, fixed, ...(chunkSize !== undefined && { size: chunkSize, anchors: sub.anchors ?? [] }) };
 }

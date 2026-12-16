@@ -282,6 +282,38 @@ Every room type also records:
   property tests in `content/rooms.test.ts`; the play-through generates a sector,
   checks no secret reaches a player's Scene, reveals a duct, and moves the team.
 
+**Phase B task 8 done (full scale).** As built:
+- *Capacity model* (`core/map.ts`, `fullScaleRooms`): room types carry `serves` (one room
+  per N citizens, optionally of given clearances; our estimates in `rooms.ts`). The
+  clearance mix is the book's (pp. 63–64: over 80% Infrared, Green 1%, Blue 0.5%, Indigo
+  0.3%, Violet 0.08%; the Red/Orange/Yellow split is ours); presets override it (the
+  default Red-access sector has a tenth of the book's Green and Blue, no Indigo or
+  Violet). Must types, and Should types with a capacity, are always present at full
+  scale; Might and Rarely still depend on their chance. At most 60 of a type. Population
+  500–50,000; the console defaults to 5,000.
+- *Layout*: rooms are dealt largest first into the least-filled chunk; chunks sit on a
+  near-square grid; chunk size is uniform, from the fullest chunk (about 70 squares, so
+  a 5,000-citizen sector is roughly 450–500 m across in 16–25 blocks).
+- *Edges match*: every shared edge gets one or two crossings (standard or busy) decided
+  when the sector is planned, so a chunk generated later still meets its neighbours.
+  (The plan said each chunk would be seeded from the sector seed and its position;
+  fixing crossings at plan time gets the same guarantee and keeps everything on the game
+  RNG.) Rooms keep 6 squares clear of chunk edges; each crossing is routed to the
+  nearest room, and its gap in the outer wall is an open doorway.
+- *Moving*: generating the sector builds the first block and its neighbours; "go to" a
+  block builds it and any missing neighbours.
+- *Foundry*: a full-scale sector is one Scene; each block is a part with its own
+  signature, so moving the team only adds new blocks and a reveal only rewrites its
+  block. New Scenes are created whole (walls and drawings in the one create).
+- *Console*: map size (floors or full scale) and citizens; the full-scale view is the
+  whole grid, generated blocks drawn in place, the rest outlined; click a block to move
+  the team there.
+- *Checked*: 176 chunks over six sector sizes (1,000–20,000 citizens): exact size, every
+  room placed, every crossing joined, everything reachable, worst chunk 39 ms; tests that
+  every crossing appears on both sides of its edge; the play-through generates a
+  3,000-citizen sector and moves the team, adding blocks to the same Scene. A screenshot
+  confirmed the hallways join across block edges.
+
 ### Phase C — mission generator
 9. Grammar engine (SMG-compatible), lock, re-roll and pick one of three; SMG pack importer
    with an AI-entry filter.
@@ -302,7 +334,7 @@ Every room type also records:
       the briefing, in under five minutes with no typing beyond names.
 - [x] Every generated sector contains every Must room, and every room is reachable on
       foot (ducts and secrets aside). Standard hallways are the most common width.
-- [ ] A full-scale sector loads chunk by chunk, and adjacent chunks join seamlessly.
+- [x] A full-scale sector loads chunk by chunk, and adjacent chunks join seamlessly.
 - [x] Secret doors, rooms and ducts never reach a player's client before they are revealed.
 - [ ] The same seed and the same choices give the same mission and map.
 - [ ] A finished run produces a debriefing summary; a campaign can start the next run

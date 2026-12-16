@@ -1,11 +1,15 @@
-import { floorWalls, SQUARE_METRES, type PublicMap } from "@friend-computer/core";
+import { floorWalls, SQUARE_METRES, type PlacedFloor, type PublicMap } from "@friend-computer/core";
 import { SYSTEM_ID } from "./constants.js";
 
 /**
- * Pure planning for the Foundry Scene of the team's current floor (D22). Built only from the
- * public map, so no unrevealed secret ever reaches a Foundry document. Rooms and hallways
- * are filled drawings (V14 keeps backgrounds on levels; drawings need no image upload),
- * walls and doors are Wall documents, revealed ducts are dashed drawings.
+ * Pure planning for the Foundry Scene of the team's map (D22). Built only from the public
+ * map, so no unrevealed secret ever reaches a Foundry document. Rooms and hallways are
+ * filled drawings (V14 keeps backgrounds on levels; drawings need no image upload), walls
+ * and doors are Wall documents, revealed ducts are dashed drawings.
+ *
+ * A full-scale sector is one Scene; each generated chunk is a part of it, written and
+ * replaced on its own (flagged with its id and a signature), so moving the team only adds
+ * the new chunks.
  */
 
 export const GRID = 100;
@@ -14,14 +18,19 @@ const DOOR_STATE = { CLOSED: 0, LOCKED: 2 } as const;
 const FILL_SOLID = 1;
 const FILL_NONE = 0;
 
-export interface ScenePlan {
-  /** "<sector code>/<subsector id>": which Scene this is. */
-  readonly key: string;
-  /** Changes whenever anything visible changes. */
+export interface PartPlan {
+  /** Floor id: subsector or chunk. */
+  readonly id: string;
+  /** Changes whenever anything visible in this part changes. */
   readonly signature: string;
-  readonly scene: Record<string, unknown>;
   readonly walls: readonly Record<string, unknown>[];
   readonly drawings: readonly Record<string, unknown>[];
+}
+
+export interface ScenePlan {
+  readonly key: string;
+  readonly scene: Record<string, unknown>;
+  readonly parts: readonly PartPlan[];
 }
 
 /** FNV-1a, hex. */
@@ -57,21 +66,19 @@ export function hallRects(rows: readonly string[]): { x: number; y: number; w: n
   return done;
 }
 
-const flags = { [SYSTEM_ID]: { generated: true } };
-
-export function planScene(map: PublicMap): ScenePlan {
-  const f = map.floor;
-  const key = `${map.sectorCode}/${map.subsectorId}`;
-  const signature = hash(JSON.stringify(f));
+export function planPart(p: PlacedFloor): PartPlan {
+  const f = p.floor;
+  const flags = { [SYSTEM_ID]: { generated: true, part: p.id } };
+  const px = (n: number, off: number) => (n + off) * GRID;
   const walls = floorWalls(f).map((w) => ({
-    c: w.c.map((n) => n * GRID),
+    c: [px(w.c[0], p.x), px(w.c[1], p.y), px(w.c[2], p.x), px(w.c[3], p.y)],
     door: w.door === undefined ? WALL.NONE : w.door === "secret" ? WALL.SECRET : WALL.DOOR,
     ds: w.door === "locked" ? DOOR_STATE.LOCKED : DOOR_STATE.CLOSED,
     flags,
   }));
   const rect = (x: number, y: number, w: number, h: number, fill: string, extra: Record<string, unknown> = {}) => ({
-    x: x * GRID,
-    y: y * GRID,
+    x: px(x, p.x),
+    y: px(y, p.y),
     shape: { type: "r", width: w * GRID, height: h * GRID },
     fillType: FILL_SOLID,
     fillColor: fill,
@@ -92,8 +99,8 @@ export function planScene(map: PublicMap): ScenePlan {
     ...f.ducts.map((d) => {
       const [x0, y0] = d.points[0] ?? [0, 0];
       return {
-        x: (x0 + 0.5) * GRID,
-        y: (y0 + 0.5) * GRID,
+        x: px(x0 + 0.5, p.x),
+        y: px(y0 + 0.5, p.y),
         shape: { type: "p", points: d.points.flatMap(([x, y]) => [(x - x0) * GRID, (y - y0) * GRID]) },
         fillType: FILL_NONE,
         strokeWidth: 6,
@@ -103,20 +110,31 @@ export function planScene(map: PublicMap): ScenePlan {
       };
     }),
   ];
+  return { id: p.id, signature: hash(JSON.stringify(p)), walls, drawings };
+}
+
+export function planScene(map: PublicMap): ScenePlan {
   return {
-    key,
-    signature,
+    key: map.key,
     scene: {
-      name: `Sector ${map.sectorCode} — ${map.subsectorName}`,
-      width: f.width * GRID,
-      height: f.height * GRID,
+      name: map.name,
+      width: map.width * GRID,
+      height: map.height * GRID,
       padding: 0.05,
       grid: { type: 1, size: GRID, distance: SQUARE_METRES, units: "m" },
       tokenVision: true,
       environment: { globalLight: { enabled: true } },
-      flags: { [SYSTEM_ID]: { map: key, signature } },
+      flags: { [SYSTEM_ID]: { map: map.key, parts: {} } },
     },
-    walls,
-    drawings,
+    parts: map.floors.map(planPart),
+  };
+}
+
+/** Which parts to write and which to remove, given the signatures stored on the Scene. */
+export function partChanges(plan: ScenePlan, stored: Readonly<Record<string, string>>): { write: PartPlan[]; remove: string[] } {
+  const live = new Set(plan.parts.map((p) => p.id));
+  return {
+    write: plan.parts.filter((p) => stored[p.id] !== p.signature),
+    remove: Object.keys(stored).filter((id) => !live.has(id)),
   };
 }

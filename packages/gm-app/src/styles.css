@@ -66,3 +66,8 @@ svg.floor .door.secret { stroke: #f44; stroke-dasharray: 2 2; }
 svg.floor .duct { fill: none; stroke: #c6f; stroke-width: 1.5; stroke-dasharray: 4 3; opacity: 0.8; }
 ul.subsectors li.current { font-weight: bold; }
 ul.secrets { list-style: none; padding-left: 0; }
+svg.sector .chunk-frame { fill: none; stroke: #567; stroke-width: 2; cursor: pointer; }
+svg.sector .chunk.pending .chunk-frame { stroke-dasharray: 8 6; fill: rgba(80, 100, 120, 0.15); }
+svg.sector .chunk.current .chunk-frame { stroke: #e0b040; stroke-width: 4; }
+svg.sector .chunk-label { fill: #bcd; font-size: 16px; pointer-events: none; }
+svg.sector svg.floor { background: none; }
