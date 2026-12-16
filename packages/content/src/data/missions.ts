@@ -214,6 +214,33 @@ const grammar: Grammar = {
     "Use your {my_gear} during the mission and make sure someone else gets the blame.",
     "Sell your {my_gear} to someone during the mission, at a profit.",
   ),
+  // Bait notes, sent privately at the briefing; following one leads to a secret objective.
+  hook_society: rule(
+    "A folded note in your ration tray: your contact will meet you in the air ducts above {place_foodVats}. Come alone. Bring nothing that beeps.",
+    "Someone has scratched your society's sign on the wall of {place_hygieneBlock}, next to a time: halfway through the shift.",
+    "A stranger bumps into you and whispers: 'Third booth at {place_confessionBooths}. Confess to nothing.'",
+    "Your PDC shows a message that deletes itself as you read it: 'Vending machine, {place_mall}. Press the button that isn't there.'",
+  ),
+  hook_group: rule(
+    "Your service group has left a sealed envelope for you at {place_supplyDepot}. Sign for it yourself.",
+    "A colleague from your service group catches your eye at the briefing and taps their PDC twice. Check your messages when nobody is looking.",
+    "There is a terminal in {place_recordsArchive} that will recognise your clone number. Your group needs you to log in.",
+  ),
+  hook_power: rule(
+    "Near {place}, your power stirs on its own. Something there wants your attention.",
+    "You dream, briefly and standing up, of {place_cloningFacility}. The dream had instructions you can't quite remember.",
+    "Another mutant has noticed you. A note in your boot says so, and asks to meet in {place_hydroponics}.",
+  ),
+  hook_gear: rule(
+    "Whoever sold you your {my_gear} wants a word. They'll be at {place_autocarGarage}.",
+    "Your {my_gear} has started making a small noise. A note taped to it gives a place to take it: {place_botMaintenance}.",
+    "Someone has been asking around about a {my_gear}. They left a message for its owner at {place_messHall}.",
+  ),
+  hook_personal: rule(
+    "An old friend from your dormitory has left word: they need to see you before the mission ends.",
+    "Your PDC buzzes with a reminder you don't remember setting. It points at {place}.",
+    "A lost-property tag with your name on it is waiting at {place_supplyDepot}.",
+  ),
   objective_any: rule(
     "Be the one who gets credit for whatever goes right.",
     "Make sure {@underdog_name} remembers you, kindly or otherwise.",
@@ -242,13 +269,14 @@ export const PERFECT_EDITION_MISSIONS: MissionPack = {
   ],
   objectives: [
     { title: "Team objective", visibility: "public", scope: "team", rules: ["team_objective"] },
-    { title: "The Computer's directive", visibility: "public", scope: "team", rules: ["computer_directive"] },
+    { title: "The Computer's directive", visibility: "public", scope: "team", rules: ["computer_directive"], delivery: "later" },
     { title: "Mandatory Bonus Duty", visibility: "public", scope: "each", rules: ["duty_<duty>"], requires: ["duty"] },
     { title: "Orders", visibility: "public", scope: "each", rules: ["personal_orders"] },
-    { title: "Secret society", visibility: "secret", scope: "each", rules: ["society_<society>"], requires: ["society"] },
-    { title: "Service group orders", visibility: "secret", scope: "each", rules: ["group_<group>"], requires: ["group"] },
-    { title: "Mutant power", visibility: "secret", scope: "each", rules: ["power_objective"], requires: ["power"] },
-    { title: "Treasonous gear", visibility: "secret", scope: "each", rules: ["gear_objective"], requires: ["gear"] },
-    { title: "Personal", visibility: "secret", scope: "each", rules: ["objective_any"] },
+    // Secret objectives are found during play, by following bait (D10).
+    { title: "Secret society", visibility: "secret", scope: "each", rules: ["society_<society>"], requires: ["society"], delivery: "later", hook: "hook_society" },
+    { title: "Service group orders", visibility: "secret", scope: "each", rules: ["group_<group>"], requires: ["group"], delivery: "later", hook: "hook_group" },
+    { title: "Mutant power", visibility: "secret", scope: "each", rules: ["power_objective"], requires: ["power"], delivery: "later", hook: "hook_power" },
+    { title: "Treasonous gear", visibility: "secret", scope: "each", rules: ["gear_objective"], requires: ["gear"], delivery: "later", hook: "hook_gear" },
+    { title: "Personal", visibility: "secret", scope: "each", rules: ["objective_any"], delivery: "later", hook: "hook_personal" },
   ],
 };

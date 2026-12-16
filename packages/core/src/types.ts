@@ -109,6 +109,18 @@ export type ContentEvent = EventBase &
         readonly briefing: MissionBriefing;
       }
     | {
+        /** A bait note leading to a later objective, to its owner only. */
+        readonly type: "hookSent";
+        readonly characterId: CharacterId;
+        readonly text: string;
+      }
+    | {
+        /** A public objective handed out during play (team-wide without a character). */
+        readonly type: "objectiveDelivered";
+        readonly characterId?: CharacterId;
+        readonly text: string;
+      }
+    | {
         /** A Troubleshooter's secret objectives, to its owner only. */
         readonly type: "objectiveIssued";
         readonly characterId: CharacterId;
@@ -314,6 +326,7 @@ export type Action =
   | (ActionBase & { readonly type: "editMissionSlot"; readonly slotId: string; readonly value?: string; readonly locked?: boolean; readonly audience?: SectionAudience })
   | (ActionBase & { readonly type: "rerollMission" })
   | (ActionBase & { readonly type: "issueMission" })
+  | (ActionBase & { readonly type: "deliverObjective"; readonly slotId: string })
   | (ActionBase & { readonly type: "clearMission" })
   // Sectors and floors (D22). GM only.
   | (ActionBase & {

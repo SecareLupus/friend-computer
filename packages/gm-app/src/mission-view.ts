@@ -21,7 +21,7 @@ export function generateAction(state: GameState, excludeAi: boolean): Action {
   return { type: "generateMission", by: GM, excludeAi, keys, names: FIRST_NAMES, roomNames: Object.fromEntries(ROOM_TYPES.map((r) => [r.id, r.name])) };
 }
 
-function slotCard(slot: MissionSlot, submit: (a: Action) => void): HTMLElement {
+function slotCard(slot: MissionSlot, submit: (a: Action) => void, issued: boolean): HTMLElement {
   const text = h("textarea", { rows: Math.min(6, Math.max(2, Math.ceil(slot.value.length / 90))), "aria-label": slot.title }, slot.value);
   text.addEventListener("change", () => submit({ type: "editMissionSlot", by: GM, slotId: slot.id, value: text.value }));
   const audience = h(
@@ -44,7 +44,16 @@ function slotCard(slot: MissionSlot, submit: (a: Action) => void): HTMLElement {
       { class: "slot-head" },
       h("strong", {}, slot.title),
       slot.ai ? h("span", { class: "badge", title: "Includes AI-written content" }, "AI") : "",
-      slot.kind === "objective" ? h("span", { class: `meta ${slot.visibility ?? ""}` }, slot.visibility === "secret" ? "secret: owner only" : "public: on the sheet") : audience,
+      slot.kind === "objective"
+        ? h("span", { class: `meta ${slot.visibility ?? ""}` }, `${slot.visibility === "secret" ? "secret" : "public"}, ${slot.delivery === "later" ? "found in play" : "at the briefing"}`)
+        : slot.kind === "hook"
+          ? h("span", { class: "meta secret" }, "bait note, sent privately at the briefing")
+          : audience,
+      slot.kind === "objective" && issued
+        ? slot.delivered === true
+          ? h("span", { class: "meta" }, "✓ delivered")
+          : h("button", { type: "button", class: "primary", onclick: () => submit({ type: "deliverObjective", by: GM, slotId: slot.id }) }, "Deliver now")
+        : "",
       h("button", { type: "button", onclick: () => submit({ type: "editMissionSlot", by: GM, slotId: slot.id, locked: !slot.locked }) }, slot.locked ? "🔒 Locked" : "Lock"),
       h("button", { type: "button", disabled: slot.locked, onclick: () => submit({ type: "rerollMissionSlot", by: GM, slotId: slot.id }) }, "Re-roll"),
       h("button", { type: "button", disabled: slot.locked, onclick: () => submit({ type: "offerMissionOptions", by: GM, slotId: slot.id }) }, "Pick from 3"),
@@ -124,23 +133,23 @@ export function missionPanel(state: GameState, submit: (a: Action) => Promise<bo
     mission.addedRooms.length > 0
       ? h("p", { class: "meta" }, `Added to the sector for this mission: ${mission.addedRooms.map((r) => `${nameOf(r.typeId)} (${r.subsectorId})`).join(", ")}`)
       : "",
-    h("ul", { class: "slots" }, ...sections.map((s) => slotCard(s, submit))),
+    h("ul", { class: "slots" }, ...sections.map((s) => slotCard(s, submit, mission.issued))),
     team.length > 0 ? h("h3", {}, "Team objectives") : "",
-    h("ul", { class: "slots" }, ...team.map((s) => slotCard(s, submit))),
-    ...byCharacter.flatMap(([c, slots]) => [h("h3", {}, `${c.name}'s objectives`), h("ul", { class: "slots" }, ...slots.map((s) => slotCard(s, submit)))]),
+    h("ul", { class: "slots" }, ...team.map((s) => slotCard(s, submit, mission.issued))),
+    ...byCharacter.flatMap(([c, slots]) => [h("h3", {}, `${c.name}'s objectives`), h("ul", { class: "slots" }, ...slots.map((s) => slotCard(s, submit, mission.issued)))]),
     h(
       "div",
       { class: "actions" },
       h("button", { type: "button", onclick: () => submit({ type: "rerollMission", by: GM }) }, "Re-roll everything not locked"),
       mission.issued
-        ? h("span", { class: "meta" }, "Issued. Change objectives on the character sheets from here on.")
+        ? h("span", { class: "meta" }, "Issued. Deliver the remaining objectives as players take the bait; edit sheets for anything else.")
         : h(
             "button",
             {
               type: "button",
               class: "primary",
               onclick: () => {
-                if (confirm("Issue: the briefing and public objectives to everyone, secret objectives to their owners?")) void submit({ type: "issueMission", by: GM });
+                if (confirm("Issue: the briefing and briefing-time objectives to everyone, bait notes privately to their owners?")) void submit({ type: "issueMission", by: GM });
               },
             },
             "Issue to players",

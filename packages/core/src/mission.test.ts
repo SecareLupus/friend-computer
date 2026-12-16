@@ -17,6 +17,7 @@ const pack: MissionPack = {
     trouble: [{ value: "Fire", weight: 1 }, { value: "Flood", weight: 1 }, { value: "Bots", weight: 1 }, { value: "Paperwork", weight: 1 }],
     society_purge: [{ value: "Blow up {place_vats}.", weight: 1 }],
     any: [{ value: "Survive, {my_name}.", weight: 1 }],
+    bait: [{ value: "Meet your handler in the ducts above {place_vats}.", weight: 1 }],
     team: [{ value: "Bring back the crate.", weight: 1 }, { value: "Smile.", weight: 1 }, { value: "File reports.", weight: 1 }],
     duty_hygieneOfficer: [{ value: "Keep everyone clean.", weight: 1 }],
   },
@@ -29,7 +30,7 @@ const pack: MissionPack = {
   objectives: [
     { title: "Team objective", visibility: "public", scope: "team", rules: ["team"], count: 2 },
     { title: "Duty", visibility: "public", scope: "each", rules: ["duty_<duty>"], requires: ["duty"] },
-    { title: "Society", visibility: "secret", scope: "each", rules: ["society_<society>"], requires: ["society"] },
+    { title: "Society", visibility: "secret", scope: "each", rules: ["society_<society>"], requires: ["society"], delivery: "later", hook: "bait" },
     { title: "Personal", visibility: "secret", scope: "each", rules: ["any"] },
   ],
 };
@@ -66,7 +67,7 @@ function setup(): GameState {
 describe("missions (D10)", () => {
   it("generates sections and objectives from every direction; names stay consistent; siblings differ", () => {
     const m = setup().mission!;
-    expect(m.slots.map((x) => x.id)).toEqual(["s0", "s1", "s2", "s3", "t0.0", "t0.1", "o1:c1", "o2:c1", "o3:c1", "o3:c2"]);
+    expect(m.slots.map((x) => x.id)).toEqual(["s0", "s1", "s2", "s3", "t0.0", "t0.1", "o1:c1", "o2:c1", "h2:c1", "o3:c1", "o3:c2"]);
     expect(m.slots[0]?.value).toMatch(/^Operation /);
     expect(m.slots[1]?.value).toContain("Zed-");
     expect(m.slots[2]?.value).not.toBe(m.slots[3]?.value);
@@ -112,10 +113,17 @@ describe("missions (D10)", () => {
     const ann = view.characters.find((c) => c.id === "c1")!;
     expect(ann.objectives).toEqual([s.mission!.slots[4]?.value, s.mission!.slots[5]?.value, "Keep everyone clean."]);
     expect(JSON.stringify(view)).not.toContain("Blow up");
-    expect(projectForPlayer(r.state, "p1").secrets.c1?.objectives).toEqual(["Blow up the Food vats.", "Survive, Ann."]);
-    const objectives = r.events.filter((e) => e.type === "objectiveIssued");
-    expect(objectives.map((e) => e.audience)).toEqual([{ kind: "players", playerIds: ["p1"] }, { kind: "players", playerIds: ["p2"] }]);
+    // The society objective waits behind its bait; only the briefing-time one is on the sheet.
+    expect(projectForPlayer(r.state, "p1").secrets.c1?.objectives).toEqual(["Survive, Ann."]);
+    const hooks = r.events.filter((e) => e.type === "hookSent");
+    expect(hooks.map((e) => [e.audience, e.type === "hookSent" && e.text])).toEqual([[{ kind: "players", playerIds: ["p1"] }, "Meet your handler in the ducts above the Food vats."]]);
     expect(apply(r.state, { type: "issueMission", by: gm }).ok).toBe(false);
+    // The GM delivers it when Ann takes the bait: to Ann alone.
+    const d = apply(r.state, { type: "deliverObjective", by: gm, slotId: "o2:c1" });
+    if (!d.ok) throw new Error(d.error);
+    expect(projectForPlayer(d.state, "p1").secrets.c1?.objectives).toEqual(["Survive, Ann.", "Blow up the Food vats."]);
+    expect(d.events.map((e) => [e.type, e.audience])).toEqual([["objectiveIssued", { kind: "players", playerIds: ["p1"] }]]);
+    expect(apply(d.state, { type: "deliverObjective", by: gm, slotId: "o2:c1" }).ok).toBe(false);
   });
 
   it("only the GM writes missions; packs are validated", () => {

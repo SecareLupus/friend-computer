@@ -117,7 +117,10 @@ export function chatDataFor(
       return card(rollCardHtml(event.result, event.label), event.by.kind === "gm" ? "Friend Computer" : nameOf(event.by.playerId));
     case "noteSent":
     case "objectiveIssued":
+    case "hookSent":
       return undefined; // always addressed to someone: delivered privately
+    case "objectiveDelivered":
+      return card(`<div class="fc-card"><strong>New objective${event.characterId !== undefined ? ` for ${escapeHtml(characterName(event.characterId))}` : " for the team"}</strong><span>${escapeHtml(event.text)}</span></div>`);
     case "missionUpdated":
       return undefined;
     case "missionIssued": {
@@ -181,6 +184,8 @@ export function chatDataFor(
 export function privateLine(event: GameEvent, characterName: (id: string) => string, userName: (id: string) => string): string | undefined {
   if (event.audience.kind === "gm" || event.audience.kind === "all") return undefined;
   switch (event.type) {
+    case "hookSent":
+      return `A note for ${characterName(event.characterId)}: ${event.text}`;
     case "objectiveIssued":
       return `Secret objectives for ${characterName(event.characterId)}: ${event.objectives.map((o) => `• ${o}`).join(" ")}`;
     case "noteSent": {

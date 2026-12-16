@@ -416,10 +416,11 @@ try {
     await popup.locator("#mission ol.options li").nth(1).locator("button").click();
     await popup.waitForFunction((c) => [...document.querySelectorAll("#mission li.slot textarea")].some((t) => t.value === c), choice, { timeout: 10000 });
   });
-  await step("GM issues it: briefing and public objectives in chat, none of the GM-only or secret text; secret objectives arrive privately", async () => {
+  await step("GM issues it: briefing and public objectives in chat; Ben gets only a bait note, privately", async () => {
     const value = (title) => popup.locator("#mission li.slot", { hasText: title }).first().locator("textarea").inputValue();
     const complication = await value("Complication");
     const benSecret = await value("Personal: Ben");
+    const benBait = await value("Bait (Personal): Ben");
     const benOrders = await value("Orders: Ben");
     const cardsBefore = await p2.page.evaluate(() => game.messages.contents.filter((m) => m.content.includes("fc-briefing")).length);
     await popup.locator("#mission button", { hasText: "Issue to players" }).click();
@@ -431,13 +432,20 @@ try {
     });
     if (card.includes(complication.slice(0, 30))) throw new Error("GM-only complication in the briefing");
     if (!card.includes("Team objectives") || !card.includes(benOrders.slice(0, 20))) throw new Error(`public objectives missing from the briefing: ${card}`);
-    if (card.includes(benSecret.slice(0, 20))) throw new Error("a secret objective is in the briefing");
-    // Ben's public objectives are on his public sheet, visible to Player2 too.
+    // Ben's public orders are on his public sheet, visible to Player2 too.
     await p2.page.waitForFunction((t) => game.actors.some((a) => a.system.json?.includes(t)), benOrders.slice(0, 20), { timeout: 10000 });
+    await p3.page.waitForFunction((t) => document.body.innerText.includes(t.slice(0, 20)), benBait, { timeout: 10000 });
+    const p3Text = await p3.page.evaluate(() => document.body.innerText);
+    if (p3Text.includes(benSecret.slice(0, 20))) throw new Error("Ben's secret objective arrived before he took the bait");
+    if (await popup.locator("#mission button", { hasText: "Issue to players" }).count()) throw new Error("issue offered twice");
+    return benBait.slice(0, 70);
+  });
+  await step("Ben takes the bait; the GM delivers his secret objective to Player3 alone", async () => {
+    const benSecret = await popup.locator("#mission li.slot", { hasText: "Personal: Ben" }).first().locator("textarea").inputValue();
+    await popup.locator("#mission li.slot", { hasText: "Personal: Ben" }).first().locator("button", { hasText: "Deliver now" }).click();
     await p3.page.waitForFunction((t) => document.body.innerText.includes(t.slice(0, 20)), benSecret, { timeout: 10000 });
     const p2Text = await p2.page.evaluate(() => document.body.innerText + JSON.stringify([...game.messages].map((m) => m.content)) + JSON.stringify([...game.actors].map((a) => a.toObject())));
     if (p2Text.includes(benSecret.slice(0, 20))) throw new Error("Ben's secret objective reached Player2");
-    if (await popup.locator("#mission button", { hasText: "Issue to players" }).count()) throw new Error("issue offered twice");
     return benSecret.slice(0, 60);
   });
   await step("final check: no secret in any Foundry document on either player's client", async () => {

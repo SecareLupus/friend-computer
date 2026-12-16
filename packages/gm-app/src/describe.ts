@@ -105,6 +105,10 @@ export function describeEvent(e: GameEvent, characterName: (id: string) => strin
       return `Mission issued: ${e.briefing.title}`;
     case "objectiveIssued":
       return "Secret objective handed out";
+    case "hookSent":
+      return "Bait note sent";
+    case "objectiveDelivered":
+      return `New public objective: ${e.text}`;
     case "mapUpdated":
       switch (e.change) {
         case "generated":

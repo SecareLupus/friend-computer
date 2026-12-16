@@ -27,7 +27,12 @@ describe("Perfect Edition mission pack", () => {
     for (const s of SECRET_SOCIETIES) expect(pack.grammar[`society_${s.id}`]?.length ?? 0, s.id).toBeGreaterThan(0);
     for (const g of SERVICE_GROUPS) expect(pack.grammar[`group_${g.id}`]?.length ?? 0, g.id).toBeGreaterThan(0);
     for (const m of MBDS) expect(pack.grammar[`duty_${m}`]?.length ?? 0, m).toBeGreaterThan(0);
-    for (const spec of pack.objectives ?? []) for (const r of spec.rules.filter((x) => !x.includes("<"))) expect(Object.hasOwn(pack.grammar, r), r).toBe(true);
+    for (const spec of pack.objectives ?? []) {
+      for (const r of spec.rules.filter((x) => !x.includes("<"))) expect(Object.hasOwn(pack.grammar, r), r).toBe(true);
+      if (spec.hook !== undefined) expect(Object.hasOwn(pack.grammar, spec.hook), spec.hook).toBe(true);
+    }
+    // Secret objectives are found in play, each behind a bait note.
+    for (const spec of (pack.objectives ?? []).filter((o) => o.visibility === "secret")) expect([spec.delivery, typeof spec.hook]).toEqual(["later", "string"]);
   });
 
   it("gives a fully loaded Troubleshooter objectives from every direction, public and secret", () => {
@@ -40,7 +45,8 @@ describe("Perfect Edition mission pack", () => {
     const m = generateMission(new RngCursor(seedRng("full")), pack, { excludeAi: false, keys: { c1: { society: "purge", group: "rnd" } }, names: FIRST_NAMES, roomNames: {} }, [ann], undefined).mission;
     const mine = m.slots.filter((s) => s.characterId === "c1");
     expect(mine.filter((s) => s.visibility === "public").map((s) => s.title)).toEqual(["Mandatory Bonus Duty: Ann", "Orders: Ann"]);
-    expect(mine.filter((s) => s.visibility === "secret").map((s) => s.title)).toEqual(["Secret society: Ann", "Service group orders: Ann", "Mutant power: Ann", "Treasonous gear: Ann", "Personal: Ann"]);
+    expect(mine.filter((s) => s.kind === "objective" && s.visibility === "secret").map((s) => s.title)).toEqual(["Secret society: Ann", "Service group orders: Ann", "Mutant power: Ann", "Treasonous gear: Ann", "Personal: Ann"]);
+    expect(mine.filter((s) => s.kind === "hook")).toHaveLength(5);
     expect(m.slots.filter((s) => s.kind === "objective" && s.characterId === undefined)).toHaveLength(2);
     expect(mine.find((s) => s.title.startsWith("Mutant"))?.value).toContain("Pyrokinesis");
     expect(mine.find((s) => s.title.startsWith("Treasonous"))?.value).toContain("Cone Rifle");

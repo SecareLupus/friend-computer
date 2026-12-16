@@ -39,6 +39,13 @@ export interface ObjectiveSpec {
   readonly requires?: readonly ObjectiveKey[];
   /** Team scope: how many. Default 1. */
   readonly count?: number;
+  /**
+   * "briefing" (default): handed out when the mission is issued. "later": the GM delivers it
+   * during play, when a Troubleshooter takes the bait or an event brings it up.
+   */
+  readonly delivery?: "briefing" | "later";
+  /** Rule for the bait note sent privately at issue, leading to a "later" objective (each scope). */
+  readonly hook?: string;
 }
 
 export interface MissionPack {
@@ -53,10 +60,10 @@ export interface MissionPack {
   readonly draft?: "ai";
 }
 
-/** A slot is a section, or an objective (team-wide or one character's). */
+/** A slot is a section, an objective (team-wide or one character's), or the bait note leading to one. */
 export interface MissionSlot {
   readonly id: string;
-  readonly kind: "section" | "objective";
+  readonly kind: "section" | "objective" | "hook";
   readonly title: string;
   readonly expr: string;
   /** Sections: who sees it in the briefing. */
@@ -64,6 +71,11 @@ export interface MissionSlot {
   /** Objectives: on the public sheet or the secret side. */
   readonly visibility?: "public" | "secret";
   readonly characterId?: CharacterId;
+  /** Objectives: when it is handed out, and whether it has been. */
+  readonly delivery?: "briefing" | "later";
+  readonly delivered?: boolean;
+  /** Hooks: the objective this note leads to. */
+  readonly objectiveId?: string;
   /** Per-character inputs for the template (`my_name`, `my_power`, `my_gear`). */
   readonly inputs?: Readonly<Record<string, string>>;
   readonly value: string;
@@ -118,6 +130,8 @@ export function validMissionPack(p: unknown): p is MissionPack {
       if (!Array.isArray(y.rules) || y.rules.length === 0 || y.rules.length > 10 || !y.rules.every((r) => typeof r === "string" && r.length <= 80)) return false;
       if (y.requires !== undefined && (!Array.isArray(y.requires) || !y.requires.every((k) => OBJECTIVE_KEYS.includes(k)))) return false;
       if (y.count !== undefined && (!Number.isInteger(y.count) || y.count < 1 || y.count > 5)) return false;
+      if (y.delivery !== undefined && y.delivery !== "briefing" && y.delivery !== "later") return false;
+      if (y.hook !== undefined && (typeof y.hook !== "string" || y.hook.length > 80)) return false;
     }
   }
   return (x.source === undefined || (typeof x.source === "string" && x.source.length <= 500)) && (x.draft === undefined || x.draft === "ai");
@@ -226,19 +240,25 @@ function plannedSlots(pack: MissionPack, characters: readonly Character[], keys:
   const out: Omit<MissionSlot, "value" | "ai" | "memoKeys">[] = pack.sections.map((s, i) => ({ id: `s${String(i)}`, kind: "section", title: s.title, expr: s.expr, audience: s.audience, locked: false }));
   (pack.objectives ?? []).forEach((spec, i) => {
     const visibility = spec.visibility;
+    const delivery = spec.delivery ?? "briefing";
     if (spec.scope === "team") {
       const expr = objectiveExpr(pack, spec, {});
       if (expr === undefined) return;
       for (let n = 0; n < (spec.count ?? 1); n++) {
-        out.push({ id: `t${String(i)}.${String(n)}`, kind: "objective", title: spec.title, expr, audience: "players", visibility, locked: false });
+        out.push({ id: `t${String(i)}.${String(n)}`, kind: "objective", title: spec.title, expr, audience: "players", visibility, delivery, delivered: false, locked: false });
       }
       return;
     }
+    const hookRule = spec.hook !== undefined && Object.prototype.hasOwnProperty.call(pack.grammar, spec.hook) ? spec.hook : undefined;
     for (const c of characters) {
       const facts = characterFacts(c);
       const expr = objectiveExpr(pack, spec, { ...facts.keys, ...keys[c.id] });
       if (expr === undefined) continue;
-      out.push({ id: `o${String(i)}:${c.id}`, kind: "objective", title: `${spec.title}: ${c.name}`, expr, audience: visibility === "public" ? "players" : "gm", visibility, characterId: c.id, inputs: facts.inputs, locked: false });
+      const id = `o${String(i)}:${c.id}`;
+      out.push({ id, kind: "objective", title: `${spec.title}: ${c.name}`, expr, audience: visibility === "public" ? "players" : "gm", visibility, delivery, delivered: false, characterId: c.id, inputs: facts.inputs, locked: false });
+      if (hookRule !== undefined && delivery === "later") {
+        out.push({ id: `h${String(i)}:${c.id}`, kind: "hook", title: `Bait (${spec.title}): ${c.name}`, expr: `{${hookRule}}`, audience: "gm", visibility: "secret", characterId: c.id, objectiveId: id, inputs: facts.inputs, locked: false });
+      }
     }
   });
   return out.slice(0, MAX_SLOTS);
@@ -269,8 +289,9 @@ export function briefingOf(mission: Mission, characters: Readonly<Record<Charact
   const sections = mission.slots.filter((s) => s.kind === "section" && s.audience === "players" && shown(s));
   const [first, ...rest] = sections;
   const titled = first !== undefined && /name|title/i.test(first.title);
-  const team = mission.slots.filter((s) => s.kind === "objective" && s.visibility === "public" && s.characterId === undefined && shown(s));
-  const each = mission.slots.filter((s) => s.kind === "objective" && s.visibility === "public" && s.characterId !== undefined && shown(s));
+  const atBriefing = (s: MissionSlot) => s.kind === "objective" && s.visibility === "public" && s.delivery !== "later" && shown(s);
+  const team = mission.slots.filter((s) => atBriefing(s) && s.characterId === undefined);
+  const each = mission.slots.filter((s) => atBriefing(s) && s.characterId !== undefined);
   return {
     title: titled ? first.value : mission.packName,
     sections: [
@@ -287,7 +308,7 @@ export function briefingOf(mission: Mission, characters: Readonly<Record<Charact
 
 type MissionAction = Extract<
   Action,
-  { type: "setMissionPack" | "generateMission" | "rerollMissionSlot" | "offerMissionOptions" | "pickMissionOption" | "editMissionSlot" | "rerollMission" | "issueMission" | "clearMission" }
+  { type: "deliverObjective" | "setMissionPack" | "generateMission" | "rerollMissionSlot" | "offerMissionOptions" | "pickMissionOption" | "editMissionSlot" | "rerollMission" | "issueMission" | "clearMission" }
 >;
 
 export interface MissionStep {
@@ -330,31 +351,55 @@ export function applyMissionAction(state: GameState, action: MissionAction): Mis
     void _m;
     return updated(rest, "cleared");
   }
-  if (action.type === "issueMission") {
-    if (mission.issued) return "already issued; edit the character sheets for any changes";
-    const content: ContentEventBody[] = [{ type: "missionIssued", by: action.by, audience: { kind: "all" }, briefing: briefingOf(mission, state.characters) }];
-    let characters = state.characters;
-    const add = (id: string, text: string, secret: boolean) => {
+  const giveTo = (chars: GameState["characters"], slot: MissionSlot) => {
+    let characters = chars;
+    const ids = slot.characterId === undefined ? Object.keys(characters) : [slot.characterId];
+    for (const id of ids) {
       const c = characters[id];
-      if (!c) return;
+      if (!c) continue;
       characters = {
         ...characters,
-        [id]: secret ? { ...c, secret: { ...c.secret, objectives: [...(c.secret.objectives ?? []), text] } } : { ...c, objectives: [...(c.objectives ?? []), text] },
+        [id]:
+          slot.visibility === "secret"
+            ? { ...c, secret: { ...c.secret, objectives: [...(c.secret.objectives ?? []), slot.value] } }
+            : { ...c, objectives: [...(c.objectives ?? []), slot.value] },
       };
-    };
-    for (const s of mission.slots) {
-      if (s.kind !== "objective" || s.value === "") continue;
-      if (s.characterId === undefined) for (const id of Object.keys(characters)) add(id, s.value, s.visibility === "secret");
-      else add(s.characterId, s.value, s.visibility === "secret");
     }
-    // Each owner gets their secret objectives, privately.
+    return characters;
+  };
+  const owners = (slot: MissionSlot, chars: GameState["characters"]) =>
+    (slot.characterId === undefined ? Object.values(chars) : [chars[slot.characterId]]).flatMap((c) => (c?.owner !== undefined ? [c] : []));
+  if (action.type === "issueMission") {
+    if (mission.issued) return "already issued; deliver the remaining objectives as play brings them up";
+    const content: ContentEventBody[] = [{ type: "missionIssued", by: action.by, audience: { kind: "all" }, briefing: briefingOf(mission, state.characters) }];
+    let characters = state.characters;
+    const now = mission.slots.filter((s) => s.kind === "objective" && s.delivery !== "later" && s.value !== "");
+    for (const s of now) characters = giveTo(characters, s);
+    // Secret objectives handed out at the briefing, and bait notes for the later ones: each to its owner only.
     for (const c of Object.values(characters)) {
-      const secret = mission.slots.filter((s) => s.kind === "objective" && s.visibility === "secret" && (s.characterId === c.id || s.characterId === undefined) && s.value !== "").map((s) => s.value);
-      if (c.owner !== undefined && secret.length > 0) {
-        content.push({ type: "objectiveIssued", by: action.by, audience: { kind: "players", playerIds: [c.owner] }, characterId: c.id, objectives: secret });
+      if (c.owner === undefined) continue;
+      const secret = now.filter((s) => s.visibility === "secret" && (s.characterId === c.id || s.characterId === undefined)).map((s) => s.value);
+      if (secret.length > 0) content.push({ type: "objectiveIssued", by: action.by, audience: { kind: "players", playerIds: [c.owner] }, characterId: c.id, objectives: secret });
+      for (const h of mission.slots.filter((s) => s.kind === "hook" && s.characterId === c.id && s.value !== "")) {
+        content.push({ type: "hookSent", by: action.by, audience: { kind: "players", playerIds: [c.owner] }, characterId: c.id, text: h.value });
       }
     }
-    return { state: { ...state, characters, mission: { ...mission, issued: true } }, content };
+    const nowIds = new Set(now.map((s) => s.id));
+    const slots = mission.slots.map((s) => (nowIds.has(s.id) ? { ...s, delivered: true } : s));
+    return { state: { ...state, characters, mission: { ...mission, slots, issued: true } }, content };
+  }
+  if (action.type === "deliverObjective") {
+    const slot = mission.slots.find((s) => s.id === action.slotId);
+    if (!slot || slot.kind !== "objective") return `no objective ${action.slotId}`;
+    if (!mission.issued) return "issue the mission first";
+    if (slot.delivered === true) return "already delivered";
+    const characters = giveTo(state.characters, slot);
+    const content: ContentEventBody[] =
+      slot.visibility === "secret"
+        ? owners(slot, characters).map((c) => ({ type: "objectiveIssued", by: action.by, audience: { kind: "players", playerIds: [c.owner as string] }, characterId: c.id, objectives: [slot.value] }))
+        : [{ type: "objectiveDelivered", by: action.by, audience: { kind: "all" }, ...(slot.characterId !== undefined && { characterId: slot.characterId }), text: slot.value }];
+    const slots = mission.slots.map((s) => (s.id === slot.id ? { ...s, delivered: true } : s));
+    return { state: { ...state, characters, mission: { ...mission, slots } }, content };
   }
   const setSlot = (m: Mission, id: string, f: (s: MissionSlot) => MissionSlot): Mission => ({ ...m, slots: m.slots.map((s) => (s.id === id ? f(s) : s)) });
   if (action.type === "rerollMission") {

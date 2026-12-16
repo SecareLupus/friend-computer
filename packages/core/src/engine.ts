@@ -151,6 +151,7 @@ export function apply(state: GameState, action: Action): ApplyResult {
     case "editMissionSlot":
     case "rerollMission":
     case "issueMission":
+    case "deliverObjective":
     case "clearMission": {
       const step = applyMissionAction(state, action);
       if (typeof step === "string") return fail(step);

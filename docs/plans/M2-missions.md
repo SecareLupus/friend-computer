@@ -354,9 +354,15 @@ Every room type also records:
   floor. Without a sector, rooms are named generically.
 - *Issuing*, once (the GM's click is the sign-off): the players' sections, team objectives
   and each Troubleshooter's public assignments go to everyone as a chat card and onto the
-  sheets; secret objectives go onto each secret side and to the owner only (Foundry:
-  private feed line, never a chat message). After that the GM edits the sheets directly.
-  `PlayerView.briefing` carries the issued briefing.
+  sheets. `PlayerView.briefing` carries the issued briefing.
+- *Found in play*: players don't start with every objective. A spec can be delivered
+  "later", with a bait rule: at issue each owner privately gets only the bait note ("meet
+  your handler in the air ducts above the Food vats"); when they take the bait, or a
+  random event brings it up, the GM presses "Deliver now" and the objective goes onto the
+  sheet (secret: to the owner only, via the private feed; public: a chat card). Bait notes
+  are slots too (lock, re-roll, pick, edit). In our pack every secret objective is found
+  in play behind a bait note, and The Computer's directives arrive during play; team
+  objectives, duties and orders are given at the briefing.
 - *Our Perfect Edition pack* (`content/data/missions.ts`, AI draft, `draft: "ai"`): 11
   sections (4 GM-only: two complications, twist, debriefing); team objectives and
   Computer directives; duty objectives for all six duties; orders; secret objectives for
