@@ -567,6 +567,65 @@ const specs: Record<string, Spec> = {
     players: "Among the wreckage, something catches the light.",
   },
 
+  // --- beats: the complication's reveal and the climax (D24) ---------------------------------------
+  revealDouble: {
+    title: "Not who they seemed",
+    kind: "threat",
+    topics: ["beat_reveal"],
+    gm: "In {here}, the team learns that the person who gave them their orders is the very traitor they were sent to stop, or is about to be framed as one. Whoever spots it first has a choice to make, and the others will notice.",
+    players: "Something in {here} doesn't add up. The more you look, the less it does.",
+  },
+  revealWrongTarget: {
+    title: "Wrong target",
+    kind: "obstacle",
+    topics: ["beat_reveal"],
+    gm: "The objective in {here} turns out to be the wrong one: wrong crate, wrong citizen, wrong sector. The right one is somewhere worse, and the deadline hasn't moved.",
+    players: "The label in {here} doesn't match. Someone has made a mistake, and it's about to be yours.",
+  },
+  revealRival: {
+    title: "Rival team",
+    kind: "threat",
+    topics: ["beat_reveal"],
+    gm: "Another Troubleshooter team arrives in {here} with the same mission and better gear. Only one team can come back with the credit. They are polite, for now.",
+    players: "A second team in red jumpsuits marches into {here}. Their leader waves. 'Same mission? How fun.'",
+    npc: "patrol",
+  },
+  revealComputer: {
+    title: "The mission changes",
+    kind: "computer",
+    topics: ["beat_reveal"],
+    gm: "The Computer updates the mission in {here}: the objective is now the opposite of what it was. Anyone who already did the old one is in trouble; anyone who didn't is late.",
+    players: "Every PDC chimes at once: 'MISSION UPDATE. PLEASE DISREGARD ALL PREVIOUS INSTRUCTIONS.'",
+  },
+  climaxCountdown: {
+    title: "Countdown",
+    kind: "threat",
+    topics: ["beat_climax"],
+    gm: "In {here}, something starts counting down: a self-destruct, a purge, a vat about to blow. Three rounds. Every secret objective suddenly matters right now, and so does who is standing nearest the exit.",
+    players: "A klaxon. A calm voice: 'THIRTY SECONDS. PLEASE REMAIN LOYAL.'",
+  },
+  climaxShowdown: {
+    title: "Showdown",
+    kind: "threat",
+    topics: ["beat_climax"],
+    gm: "The target is cornered in {here}, armed and talking. They know things about each Troubleshooter's secret orders and will say them out loud unless someone stops them.",
+    players: "There, in {here}: your target. They've seen you. They're smiling.",
+  },
+  climaxStampede: {
+    title: "Everything at once",
+    kind: "obstacle",
+    topics: ["beat_climax"],
+    gm: "In {here}, every loose thread arrives at once: the patrol, the rival, the angry bot, the citizen with a grudge. The team has one chance to finish the job before the room is full.",
+    players: "Doors open on every side of {here}. All of them, at once.",
+  },
+  climaxCredit: {
+    title: "Who gets the credit",
+    kind: "computer",
+    topics: ["beat_climax"],
+    gm: "The job is nearly done in {here}, and The Computer asks, on every screen, which Troubleshooter deserves the credit. The answer will be remembered at debriefing.",
+    players: "Every screen in {here} lights up: 'WHICH TROUBLESHOOTER IS RESPONSIBLE FOR THIS SUCCESS?'",
+  },
+
   // --- deliveries: vehicles for a pending objective ---------------------------------------------------
   deliverVending: {
     title: "Vending machine",

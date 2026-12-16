@@ -22,6 +22,7 @@ import { generateAction } from "./mission-view.js";
 import { randomTables } from "./run-view.js";
 import { npcTables } from "./npc-view.js";
 import { queuedCards } from "./rulings-view.js";
+import { beatTiming } from "./beats-view.js";
 
 /**
  * The GM's feed (M3, D24): obligations (prepared things used at a named GM action unless
@@ -55,14 +56,27 @@ export function ideas(state: GameState, clock: Clock, now: number): Idea[] {
   if (chars.length === 0) out.push({ id: "team", area: "team", text: "No Troubleshooters.", button: "Random Troubleshooters", action: "quickStart" });
   if (!state.sector) out.push({ id: "sector", area: "sector", text: "No sector.", button: "Generate a sector", action: { type: "generateSector", by: GM, tables: mapTables(SECTOR_PRESETS[0]?.id ?? "") } });
   if (!state.mission && chars.length > 0) out.push({ id: "mission", area: "mission", text: "No mission.", button: "Generate a mission", action: "quickStart" });
-  // Phase steps.
-  if (phase === "alert" && chars.length > 0 && state.mission) out.push({ id: "toBriefing", area: "pacing", text: "Everything is ready.", button: "Start the briefing", action: { type: "setRunPhase", by: GM, phase: "briefing" } });
+  // With beats, Advance moves the phase; without, phase steps.
+  const beats = state.mission?.beats ?? [];
+  const timing = beatTiming(state, clock, now);
+  const nextBeat = beats[(state.mission?.currentBeat ?? 0) + 1];
+  if (state.mission && beats.length === 0) out.push({ id: "outline", area: "pacing", text: "This mission has no beats.", button: "Outline beats", action: { type: "generateBeats", by: GM } });
+  // Following the feed alone means following the beats: Advance is always on offer.
+  if (timing && nextBeat) {
+    const text = timing.over >= 0 ? `"${timing.beat.title}" has had its ${String(timing.beat.minutes)} minutes.` : `Now: "${timing.beat.title}" (${String(timing.elapsed)} of ${String(timing.beat.minutes)} minutes).`;
+    out.push({ id: `advance:${timing.beat.id}`, area: "pacing", text, button: `Advance to "${nextBeat.title}"`, action: { type: "advanceBeat", by: GM } });
+  }
+  if (phase === "alert" && chars.length > 0 && state.mission && beats.length === 0) out.push({ id: "toBriefing", area: "pacing", text: "Everything is ready.", button: "Start the briefing", action: { type: "setRunPhase", by: GM, phase: "briefing" } });
   if (phase === "briefing" && state.mission && !state.mission.issued) out.push({ id: "issue", area: "mission", text: "The briefing is due.", button: "Issue the mission", action: { type: "issueMission", by: GM } });
-  if (phase === "briefing" && state.mission?.issued === true) out.push({ id: "toOutfitting", area: "pacing", text: "Briefing done.", button: "Move to Outfitting", action: { type: "setRunPhase", by: GM, phase: "outfitting" } });
-  if (phase === "outfitting") out.push({ id: "toMission", area: "pacing", text: "Gear handed out?", button: "Start the mission", action: { type: "setRunPhase", by: GM, phase: "mission" } });
+  if (phase === "briefing" && state.mission?.issued === true && beats.length === 0) out.push({ id: "toOutfitting", area: "pacing", text: "Briefing done.", button: "Move to Outfitting", action: { type: "setRunPhase", by: GM, phase: "outfitting" } });
+  if (phase === "outfitting" && beats.length === 0) out.push({ id: "toMission", area: "pacing", text: "Gear handed out?", button: "Start the mission", action: { type: "setRunPhase", by: GM, phase: "mission" } });
   if (phase === "mission") {
     const lull = Clock.minutes(clock.lastEventRan, now);
-    if (lull >= t.lull) out.push({ id: "lull", area: "pacing", text: `No event for ${String(lull)} minutes.`, button: "Draw an event here", action: { type: "drawEvent", by: GM, where: { at: "floor" } } });
+    // A lull: draw where the current beat is, if its place is on this floor.
+    const floor = state.sector?.subsectors.find((x) => x.id === state.sector?.current)?.floor;
+    const beatRoom = timing?.beat.place ? floor?.rooms.find((r) => r.typeId === timing.beat.place?.typeId && !r.secret) : undefined;
+    const where = beatRoom ? ({ at: "room", id: beatRoom.id } as const) : ({ at: "floor" } as const);
+    if (lull >= t.lull) out.push({ id: "lull", area: "pacing", text: `No event for ${String(lull)} minutes.`, button: beatRoom ? `Draw an event in the ${beatRoom.name}` : "Draw an event here", action: { type: "drawEvent", by: GM, where } });
     const pending = pendingObjectives(state);
     const waited = Clock.minutes(clock.lastDelivery, now);
     const first = pending[0];
@@ -74,8 +88,8 @@ export function ideas(state: GameState, clock: Clock, now: number): Idea[] {
       if (quiet >= t.spotlight) out.push({ id: `spotlight:${c.id}`, area: "pacing", text: `${c.name} hasn't had the spotlight for ${String(quiet)} minutes.`, button: `An event about ${c.name}`, action: { type: "drawEvent", by: GM, where: { at: "floor" }, characterId: c.id } });
     }
     const played = since(clock.playSince, now);
-    if (played !== Infinity && played >= t.session * 0.75 && played < t.session) out.push({ id: "climax", area: "pacing", text: `${String(played)} of ${String(t.session)} minutes played.`, button: "Head for the climax: draw a threat", action: { type: "drawEvent", by: GM, where: { at: "floor" }, kinds: ["threat"] } });
-    if (played !== Infinity && played >= t.session) out.push({ id: "toDebrief", area: "pacing", text: `The session target (${String(t.session)} minutes) is reached.`, button: "Move to Debriefing", action: { type: "setRunPhase", by: GM, phase: "debriefing" } });
+    if (beats.length === 0 && played !== Infinity && played >= t.session * 0.75 && played < t.session) out.push({ id: "climax", area: "pacing", text: `${String(played)} of ${String(t.session)} minutes played.`, button: "Head for the climax: draw a threat", action: { type: "drawEvent", by: GM, where: { at: "floor" }, kinds: ["threat"] } });
+    if (beats.length === 0 && played !== Infinity && played >= t.session) out.push({ id: "toDebrief", area: "pacing", text: `The session target (${String(t.session)} minutes) is reached.`, button: "Move to Debriefing", action: { type: "setRunPhase", by: GM, phase: "debriefing" } });
   }
   // People: the mission's named NPCs.
   const memo = state.mission?.memo ?? {};
@@ -119,6 +133,11 @@ export function reports(state: GameState, clock: Clock, now: number): Report[] {
   if (pending.length > 0) {
     const waited = Clock.minutes(clock.lastDelivery, now);
     out.push({ id: "objectives", area: "mission", importance: waited >= state.assist.times.objective ? 55 : 35, text: `${String(pending.length)} objective${pending.length === 1 ? "" : "s"} still to be found: ${pending.map((p) => p.title).join("; ")}.` });
+  }
+  const timing = beatTiming(state, clock, now);
+  if (timing) {
+    const total = state.mission?.beats?.length ?? 0;
+    out.push({ id: "beat", area: "pacing", importance: timing.over > 0 ? 60 : 30, text: `Beat ${String(timing.index + 1)} of ${String(total)}, "${timing.beat.title}": ${String(timing.elapsed)} of ${String(timing.beat.minutes)} minutes${timing.over > 0 ? ` (${String(timing.over)} over)` : ""}.` });
   }
   const played = since(clock.playSince, now);
   if (played !== Infinity) out.push({ id: "clock", area: "pacing", importance: played >= state.assist.times.session ? 65 : 30, text: `${String(played)} of ${String(state.assist.times.session)} minutes played.` });
@@ -240,6 +259,24 @@ export function feedPanel(ctx: FeedContext, now = Date.now()): HTMLElement {
       floor ? h("details", {}, h("summary", {}, "Preview"), h("div", { class: "floor-host small" }, floorSvg(floor))) : "",
     );
   });
+  // The next beat's prepared content: made ready when the GM advances (D24).
+  const m = s.mission;
+  const upcoming = m?.beats?.[(m.currentBeat ?? 0) + 1];
+  const beatObligation =
+    upcoming?.prepared !== undefined
+      ? h(
+          "li",
+          { class: "obligation", "data-obligation": `beat:${upcoming.id}` },
+          h("div", {}, h("strong", {}, `Next beat: ${upcoming.title}`), ` has "${upcoming.prepared.title}" prepared: ${upcoming.prepared.gm.slice(0, 140)}${upcoming.prepared.gm.length > 140 ? "…" : ""} Made ready when you advance.`),
+          h(
+            "div",
+            { class: "actions" },
+            h("button", { type: "button", class: "primary", onclick: () => void ctx.submit({ type: "advanceBeat", by: GM }) }, "Advance now"),
+            h("button", { type: "button", onclick: () => void ctx.submit({ type: "prepareBeat", by: GM, beatId: upcoming.id }) }, "Re-roll it"),
+            h("button", { type: "button", onclick: () => void ctx.submit({ type: "editBeat", by: GM, beatId: upcoming.id, clearPrepared: true }) }, "Clear"),
+          ),
+        )
+      : undefined;
   // Trigger events queued for areas at Lead are obligations too (they stay until moot).
   const queued = s.events.queued.filter((q) => q.trigger && levels[TRIGGERS[q.trigger.kind].area] === "lead");
   const queuedList = queuedCards(s, queued, (a) => void ctx.submit(a));
@@ -256,10 +293,11 @@ export function feedPanel(ctx: FeedContext, now = Date.now()): HTMLElement {
       h(
         "section",
         { class: "lane obligations" },
-        h("h3", {}, `Obligations (${String(floors.length + queued.length)})`),
+        h("h3", {}, `Obligations (${String(floors.length + queued.length + (beatObligation ? 1 : 0))})`),
+        beatObligation ? h("ul", {}, beatObligation) : "",
         queuedList,
         floors.length > 0 ? h("ul", {}, ...floors) : "",
-        floors.length + queued.length === 0 ? h("p", { class: "meta" }, "Nothing prepared is waiting for you.") : "",
+        floors.length + queued.length === 0 && !beatObligation ? h("p", { class: "meta" }, "Nothing prepared is waiting for you.") : "",
       ),
       h("section", { class: "lane ideas" }, h("h3", {}, `Ideas (${String(ideaList.length)})`), ideaList.length > 0 ? h("ul", {}, ...ideaList.map((i) => ideaRow(ctx, i))) : h("p", { class: "meta" }, "No ideas right now. Areas at Help show theirs in their own panel.")),
       h(

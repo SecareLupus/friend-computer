@@ -1,6 +1,6 @@
 # M3 — GM assist: as much or as little help as the GM wants
 
-Status: **direction agreed (D24); questions answered.** Building Phases A–C. Nothing here is built yet.
+Status: **Phases A–C built** (on branch `m3-gm-assist`); D–F to come. Nothing here is built yet.
 
 ## Goal
 
@@ -296,6 +296,37 @@ that draws a filtered event from the same tables (extends D23):
 ### Phase C — beats
 5. Beat outline: generation from the mission, editing, prepared content, "Advance beat",
    session clock. The feed follows beats (next beat = obligation).
+
+**Phase C done.** As built:
+- `core/beats.ts`: beat kinds, `planBeats`, `prepareBeat`, `prepareAhead`, and the actions.
+  - **Places** come from the places the mission's text actually named (the memoised
+    `place_` inputs), in order: up to 3 legs, or 2 unplaced legs if none. The reveal's
+    notes are the mission's Complication and the climax's are its objective.
+  - **Target times** are weighted (alert 2, briefing 8, outfitting 8, leg 14, reveal 10,
+    climax 18, debriefing 12) across the session length, rounded to 5 minutes.
+  - **Prepared events:** legs draw an ordinary event in a room of their place type if
+    it's on the team's floor, else on the floor. Reveal and climax draw `beat_reveal` and
+    `beat_climax` events.
+- **When beats appear:** at Pacing Lead, a new mission comes with its beats, and the beat
+  after the current one is prepared ahead. At Help, "Outline beats" is an idea and
+  "Prepare an event" is a button. Editing, adding, removing or moving a beat touches
+  Pacing; all beats locked makes it Quiet. Re-outlining keeps locked beats.
+- **Advance:** the next beat's prepared event becomes the drawn card (made ready, not
+  posted), and the run phase follows the beat with the usual public phase card.
+- **Console:**
+  - A Beats panel: edit title, minutes, place and notes; lock, reorder, remove, add; a
+    prepared event per upcoming leg, reveal or climax (Re-roll, Clear); Advance.
+  - In the feed:
+    - The next beat's prepared event is an **obligation** (Advance now, Re-roll, Clear).
+    - With beats, "Advance to …" replaces the phase steps and the session-clock ideas.
+      It's always offered, so following the feed alone follows the beats.
+    - A lull draws in the current beat's place.
+    - The beat's timing is a report, reaching the topline once over target.
+- **Content (AI draft):** 4 `beat_reveal` and 4 `beat_climax` events.
+- **Play-through:** the mission arrives with 9 beats. Advancing to Leg 1 posts the phase
+  cards and makes its prepared event ready, and the next leg's preparation shows as an
+  obligation. Two earlier event steps now wait for a fresh draw, because a beat may have
+  made one ready already.
 
 ### Phase D — building by hand
 6. Blank or hand-edited missions; hand-written events and NPCs; the room-list editor; the

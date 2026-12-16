@@ -1,6 +1,7 @@
 import type { Character, CharacterId } from "./character.js";
 import { Expander, validGrammar, type ExpandTrace, type Grammar } from "./grammar.js";
 import type { Sector } from "./map.js";
+import type { Beat } from "./beats.js";
 import { RngCursor } from "./rng.js";
 import type { GameState } from "./state.js";
 import type { Action, ContentEventBody } from "./types.js";
@@ -99,6 +100,9 @@ export interface Mission {
   /** Room type names, for places when there is no sector. */
   readonly roomNames: Readonly<Record<string, string>>;
   readonly issued: boolean;
+  /** The beat outline (M3, D24), and the index of the beat in play. */
+  readonly beats?: readonly Beat[];
+  readonly currentBeat?: number;
 }
 
 /** What players see once issued: the players' sections and every public objective. */

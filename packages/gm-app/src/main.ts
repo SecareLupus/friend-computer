@@ -19,6 +19,7 @@ import { missionPanel } from "./mission-view.js";
 import { npcPanel } from "./npc-view.js";
 import { eventsPanel } from "./events-view.js";
 import { clock, feedPanel, hintsFor, type FeedContext } from "./feed.js";
+import { beatsPanel } from "./beats-view.js";
 import { consequencePanel, noteFailures, oraclePanel, queuedCards, queuedFor } from "./rulings-view.js";
 import { assistLevels } from "@friend-computer/core";
 import { debriefPanel } from "./debrief-view.js";
@@ -163,6 +164,7 @@ function renderPlay(s: GameState): void {
   $("#hints-rulings").replaceChildren(hintsFor(feed, "rulings"), queuedHere("rulings"));
   $("#consequences").replaceChildren(consequencePanel(s, (a) => void submit(a), render));
   $("#oracle").replaceChildren(oraclePanel(s, (a) => void submit(a)));
+  $("#beats").replaceChildren(beatsPanel(s, (a) => void submit(a), clock));
   $("#run").replaceChildren(hintsFor(feed, "team"), runPanel(s, users, (a) => void submit(a), showError));
   $("#sector").replaceChildren(hintsFor(feed, "sector"), sectorPanel(s, (a) => void submit(a)));
   $("#mission").replaceChildren(hintsFor(feed, "mission"), missionPanel(s, submit, showError));

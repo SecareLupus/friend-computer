@@ -98,3 +98,7 @@ ul.hints { list-style: none; padding: 0.3rem 0.5rem; margin: 0 0 0.5rem; border-
 table.summary tr.suggested td { font-weight: 600; }
 .consequences details { margin: 0.4rem 0; }
 ul.queued { border-left: 3px solid #c0392b; padding-left: 0.5rem; }
+ol.beats li.beat.done { opacity: 0.55; }
+ol.beats li.beat.current { border-left: 3px solid #c0392b; }
+ol.beats .slot-head input[type="text"] { flex: 1; min-width: 12rem; }
+p.meta.over { color: #c0392b; }

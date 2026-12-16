@@ -75,6 +75,14 @@ describe("Quick start", () => {
     expect(s.mission?.issued).toBe(false);
     expect(s.mission?.slots.some((x) => x.characterId === "c2")).toBe(true);
     expect(assistLevels(s)).toMatchObject({ team: "lead", sector: "lead", mission: "lead" });
-    expect(ideas(s, new Clock(0), 0).map((i) => i.id)).toContain("toBriefing");
+    // At Pacing Lead the mission came with beats: the feed offers Advance, which moves the phase.
+    expect(s.mission?.beats?.length).toBeGreaterThan(5);
+    const advance = ideas(s, new Clock(0), 0).find((i) => i.id.startsWith("advance:"));
+    expect(advance?.button).toContain("Briefing");
+    // The beat's timing is a state report; over its target it reaches the topline.
+    const c = new Clock(0);
+    const beat = s.mission!.beats![0]!;
+    expect(reports(s, c, 0).find((r) => r.id === "beat")?.importance).toBe(30);
+    expect(topline(reports(s, c, (beat.minutes + 3) * MIN)).map((r) => r.id)).toContain("beat");
   });
 });

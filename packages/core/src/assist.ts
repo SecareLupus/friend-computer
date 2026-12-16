@@ -54,6 +54,8 @@ export function autoLevel(state: GameState, area: Area): Level {
   const a = state.assist;
   if (a.settled.includes(area)) return "quiet";
   if (area === "mission" && state.mission && state.mission.slots.length > 0 && state.mission.slots.every((s) => s.locked)) return "quiet";
+  const beats = state.mission?.beats;
+  if (area === "pacing" && beats && beats.length > 0 && beats.every((b) => b.locked)) return "quiet";
   return a.touched.includes(area) ? "help" : "lead";
 }
 
@@ -75,6 +77,10 @@ export function touchedBy(action: Action): Area | undefined {
     case "editMissionSlot":
       return "mission";
     case "editEvent":
+    case "editBeat":
+    case "addBeat":
+    case "removeBeat":
+    case "moveBeat":
       return "pacing";
     case "editNpc":
       return "people";

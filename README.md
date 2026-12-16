@@ -68,6 +68,21 @@ passages, doors and air ducts stay on the GM's map until you tick them to show p
 Click rooms to lock them before re-rolling a floor. Choose **Full scale** for a whole sector sized for
 its population; it is built block by block as the team moves.
 
+**Next up**, at the top of the console, is how much help you get. Each area (team,
+sector, mission, pacing, NPCs, rulings) has its own level: the engine **leads** while
+you've built nothing there, **helps** once you have, and stays **quiet** when you say
+"I've got this" or pin it. The feed keeps three lanes:
+- **Obligations:** prepared things that will be used unless you change them, such as the
+  team's next floor or the next beat's event.
+- **Ideas:** Quick start, Advance, a lull, a waiting objective, someone out of the
+  spotlight.
+- **State:** the most important facts on top, the rest one click away.
+
+**Beats** outline the mission with target times. Advancing one moves the mission's phase
+and readies its prepared event. Failed rolls bring up a consequence table, The
+Computer's die prepares a correction, and the **Oracle** answers open questions for you
+alone.
+
 The **Events** panel draws a random event that fits where the team is (about half of
 them in hallways), and stocks new floors with events you can open from map markers.
 Players see nothing until you run one. While secret objectives are waiting to be found,

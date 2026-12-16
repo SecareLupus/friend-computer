@@ -521,6 +521,31 @@ try {
     if (p2Text.includes(benSecret.slice(0, 20))) throw new Error("Ben's secret objective reached Player2");
     return benSecret.slice(0, 60);
   });
+  // --- Beats (M3 Phase C) ------------------------------------------------------------------------
+  await step("beats: the mission came with an outline; advancing to the first leg moves the phase and makes its prepared event ready", async () => {
+    const beats = popup.locator("#beats ol.beats li.beat");
+    await beats.first().waitFor({ timeout: 10000 });
+    const count = await beats.count();
+    const titles = await beats.locator("input[aria-label$='title']").evaluateAll((els) => els.map((e) => e.value));
+    const leg = titles.findIndex((t) => t.startsWith("Leg 1"));
+    if (leg < 0) throw new Error(`no first leg in ${titles.join(" | ")}`);
+    let phaseCards = await p2.page.evaluate(() => game.messages.contents.length);
+    // Advance until the first leg is current.
+    while (!(await popup.locator("#beats li.beat.current input[aria-label$='title']").inputValue()).startsWith("Leg 1")) {
+      const button = popup.locator("#beats button", { hasText: /^Advance to/ });
+      const label = await button.innerText();
+      await button.click();
+      await popup.waitForFunction((l) => !document.querySelector("#beats")?.textContent.includes(l), label, { timeout: 10000 });
+    }
+    await p2.page.waitForFunction((n) => game.messages.contents.length > n, phaseCards, { timeout: 10000 });
+    phaseCards = await p2.page.evaluate(() => game.messages.contents.at(-1).content.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim());
+    // The leg's prepared event is the drawn card, not posted.
+    const drawn = await popup.locator("#events > div > ul.slots li.event .slot-head strong").first().innerText();
+    // The next beat's preparation is an obligation.
+    const obligation = popup.locator("#feed li.obligation[data-obligation^='beat:']");
+    await obligation.waitFor({ timeout: 10000 });
+    return `${String(count)} beats; phase card: "${phaseCards.slice(0, 50)}"; ready: ${drawn}; next: ${(await obligation.locator("strong").innerText()).slice(0, 50)}`;
+  });
   // --- Random events (M2.5) ----------------------------------------------------------------------
   const kindsOnly = async (keep) => {
     for (const k of ["Ambient", "Obstacle", "Threat", "Opportunity", "The Computer"]) await popup.locator(`#events input[aria-label='${k}']`).setChecked(keep.includes(k));
@@ -528,9 +553,12 @@ try {
   await step("GM draws an obstacle in a hallway and runs it; both players see its line, nothing before", async () => {
     await popup.locator("#events select[aria-label='Where']").selectOption("hall");
     await kindsOnly(["Obstacle"]);
+    // A beat may have made an event ready already: wait for the new draw.
+    const drawnSel = "#events > div > ul.slots li.event";
+    const oldId = (await popup.locator(drawnSel).count()) ? await popup.locator(drawnSel).first().getAttribute("data-event") : null;
     await popup.locator("#events button", { hasText: "Random event" }).click();
-    const card = popup.locator("#events > div > ul.slots li.event").first();
-    await card.waitFor({ timeout: 10000 });
+    await popup.waitForFunction(([sel, id]) => { const el = document.querySelector(sel); return el && el.getAttribute("data-event") !== id; }, [drawnSel, oldId], { timeout: 10000 });
+    const card = popup.locator(drawnSel).first();
     const line = await card.locator("textarea[aria-label$=\"players' line\"]").inputValue();
     const where = await card.locator(".slot-head .meta").innerText();
     // The test world keeps chat between runs: compare event-card counts, not presence.
@@ -585,7 +613,9 @@ try {
   await step("an event's NPC is met and joins a combat", async () => {
     await popup.locator("#events select[aria-label='Where']").selectOption("hall");
     await kindsOnly(["Obstacle", "Threat", "Opportunity", "Ambient"]);
+    const prevId = (await popup.locator("#events > div > ul.slots li.event").count()) ? await popup.locator("#events > div > ul.slots li.event").first().getAttribute("data-event") : null;
     await popup.locator("#events button", { hasText: "Random event" }).click();
+    await popup.waitForFunction((id) => { const el = document.querySelector("#events > div > ul.slots li.event"); return el && el.getAttribute("data-event") !== id; }, prevId, { timeout: 10000 });
     const card = popup.locator("#events > div > ul.slots li.event").first();
     for (let i = 0; i < 25 && !(await card.locator("button", { hasText: "Meet the NPC" }).count()); i++) {
       const before = await card.locator(".slot-head strong").innerText();
