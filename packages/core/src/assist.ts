@@ -73,16 +73,26 @@ export function touchedBy(action: Action): Area | undefined {
     case "updateCharacter":
       return "team";
     case "setRoomLocked":
+    case "newSector":
+    case "setSubsectorRooms":
+    case "editRoom":
+    case "setFloor":
       return "sector";
     case "editMissionSlot":
+    case "newMission":
+    case "addMissionSlot":
+    case "removeMissionSlot":
+    case "moveMissionSlot":
       return "mission";
     case "editEvent":
+    case "writeEvent":
     case "editBeat":
     case "addBeat":
     case "removeBeat":
     case "moveBeat":
       return "pacing";
     case "editNpc":
+    case "createNpc":
       return "people";
     default:
       return undefined;

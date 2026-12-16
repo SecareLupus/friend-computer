@@ -14,7 +14,7 @@ import type { RollSession } from "./roll.js";
 import { seedRng, type RngState } from "./rng.js";
 import type { ContentEventType, Draft, DraftId, EventId } from "./types.js";
 
-export const SCHEMA_VERSION = 9;
+export const SCHEMA_VERSION = 10;
 
 /** All engine state. Plain data: JSON-serialisable, never mutated in place. */
 export interface GameState {
@@ -50,6 +50,8 @@ export interface GameState {
   readonly assist: AssistState;
   /** The GM's oracle questions, newest last (GM-only). */
   readonly oracle: readonly OracleEntry[];
+  /** VTT options (M3 Phase D): GMs who draw their own maps turn scene management off. */
+  readonly vtt: { readonly manageScenes: boolean };
   /** The fight in progress, if any (p32). */
   readonly combat?: CombatState;
   /** Open accusations, waiting for the GM (pp. 45–46). */
@@ -89,6 +91,7 @@ export function createGameState(seed: string): GameState {
     events: FIRST_EVENTS,
     assist: FIRST_ASSIST,
     oracle: [],
+    vtt: { manageScenes: true },
   };
 }
 
@@ -147,5 +150,7 @@ export function migrateState(raw: unknown): GameState | string {
   }
   // v8 → v9 (M3 Phase B): queued trigger events, the oracle.
   if (s.schemaVersion === 8) s = { ...s, schemaVersion: 9, events: { queued: [], ...(s.events as Record<string, unknown>) }, oracle: [] };
+  // v9 → v10 (M3 Phase D): VTT options.
+  if (s.schemaVersion === 9) s = { ...s, schemaVersion: 10, vtt: { manageScenes: true } };
   return s as unknown as GameState;
 }

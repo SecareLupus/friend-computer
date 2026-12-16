@@ -75,7 +75,8 @@ export interface PublicMap {
 export function projectMap(state: GameState): PublicMap | undefined {
   const sector = state.sector;
   const sub = sector?.subsectors.find((s) => s.id === sector.current);
-  if (!sector || !sub?.floor) return undefined;
+  // GMs drawing their own maps: no Scenes from us (D24).
+  if (!sector || !sub?.floor || !state.vtt.manageScenes) return undefined;
   const full = sector.fullScale;
   if (!full) {
     return {

@@ -1,5 +1,5 @@
 import { FIRST_NAMES, MUTANT_POWERS, NPC_KITS, NPC_LOOKS, NPC_PLANS, NPC_QUIRKS, NPC_QUOTES, NPC_ROLES, SECRET_SOCIETIES } from "@friend-computer/content";
-import { CLEARANCE_LETTERS, type Action, type GameState, type Npc, type NpcField, type NpcTables } from "@friend-computer/core";
+import { CLEARANCE_LETTERS, CLEARANCES, type Action, type Clearance, type GameState, type Npc, type NpcField, type NpcTables } from "@friend-computer/core";
 import { h, options } from "./dom.js";
 
 /** The console's NPC panel (pp. 48–53): generate for a room, re-roll or edit fields, add to combat. */
@@ -61,7 +61,9 @@ function npcCard(state: GameState, npc: Npc, submit: (a: Action) => void): HTMLE
       { class: "npc-row" },
       h("span", { class: "meta" }, label),
       input,
-      field === "name" ? "" : h("button", { type: "button", title: "Re-roll", onclick: () => submit({ type: "rerollNpcField", by: GM, npcId: npc.id, field, tables: npcTables() }) }, "↻"),
+      field === "name"
+        ? ""
+        : h("button", { type: "button", title: npc[field] === "" ? "Suggest" : "Re-roll", onclick: () => submit({ type: "rerollNpcField", by: GM, npcId: npc.id, field, tables: npcTables() }) }, npc[field] === "" ? "Suggest" : "↻"),
     );
   });
   return h(
@@ -78,6 +80,21 @@ function npcCard(state: GameState, npc: Npc, submit: (a: Action) => void): HTMLE
     ...rows,
     npc.gear && npc.gear.length > 0 ? h("div", { class: "meta" }, `Gear: ${npc.gear.join(", ")}`) : "",
   );
+}
+
+/** A blank NPC to fill in by hand (D24); each field then has Suggest. */
+function blankNpcForm(submit: (a: Action) => void): HTMLElement {
+  const name = h("input", { type: "text", required: true, placeholder: "Name", "aria-label": "Blank NPC name" });
+  const role = h("input", { type: "text", placeholder: "Role (optional)", "aria-label": "Blank NPC role" });
+  const kind = h("select", { "aria-label": "Blank NPC kind" }, ...options([["somebody", "Somebody"], ["nobody", "Nobody"]], "somebody"));
+  const clearance = h("select", { "aria-label": "Blank NPC clearance" }, ...options(CLEARANCES.map((c): [string, string] => [c, c]), "red"));
+  const form = h("form", { class: "actions" }, kind, name, role, clearance, h("button", { type: "submit" }, "Add a blank NPC"));
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    submit({ type: "createNpc", by: GM, kind: kind.value as Npc["kind"], name: name.value, ...(role.value.trim() !== "" && { role: role.value }), clearance: clearance.value as Clearance });
+    form.reset();
+  });
+  return form;
 }
 
 export function npcPanel(state: GameState, submit: (a: Action) => void): HTMLElement {
@@ -103,6 +120,7 @@ export function npcPanel(state: GameState, submit: (a: Action) => void): HTMLEle
     {},
     h("div", { class: "actions" }, kind, h("label", { class: "inline" }, "Met in ", room), h("button", { type: "button", class: "primary", onclick: () => generate() }, "Generate an NPC")),
     named.length > 0 ? h("div", { class: "actions" }, ...named) : "",
+    blankNpcForm(submit),
     h("p", { class: "meta" }, "NPCs have no stats (p48); in combat only their clearance counts. Only you see this list."),
     h("ul", { class: "slots" }, ...[...state.npcs].reverse().map((n) => npcCard(state, n, submit))),
   );

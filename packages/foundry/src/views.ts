@@ -102,6 +102,11 @@ async function syncScene(m: Mirror): Promise<void> {
     });
   }
   if (!scene) return;
+  // A floor edited to a new size (grid editor): resize first, or walls past the old edge are
+  // refused. Never fatal: a client without a canvas throws while redrawing.
+  if (scene.width !== plan.scene.width || scene.height !== plan.scene.height) {
+    await scene.update({ width: plan.scene.width, height: plan.scene.height }).catch((error: unknown) => console.warn("friend-computer | Scene resize", error));
+  }
   const stored = (scene.getFlag(SYSTEM_ID, "parts") ?? {}) as Record<string, string>;
   const { write, remove } = partChanges(plan, stored);
   const ofPart = (c: Iterable<FoundryEmbedded>, ids: ReadonlySet<string>) =>

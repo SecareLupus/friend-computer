@@ -3,7 +3,7 @@ import type { CombatChange, CombatState } from "./combat.js";
 import type { CreationTables, DraftPick } from "./creation.js";
 import type { RandomTables } from "./random.js";
 import type { RunPhase, RunState } from "./run.js";
-import type { MapTables } from "./map.js";
+import type { Floor, FloorLink, MapTables } from "./map.js";
 import type { NpcField, NpcTables, Npc } from "./npc.js";
 import type { EventKind, EventPack, WhereRequest } from "./event.js";
 import type { Area, AssistTimes, Level } from "./assist.js";
@@ -168,7 +168,7 @@ export type ContentEvent = EventBase &
       }
     | {
         readonly type: "mapUpdated";
-        readonly change: "generated" | "cleared" | "moved" | "rerolled" | "locked" | "revealed";
+        readonly change: "generated" | "cleared" | "moved" | "rerolled" | "locked" | "revealed" | "edited";
         readonly sectorCode: string;
         readonly subsectorId: string;
         readonly subsectorName?: string;
@@ -377,6 +377,17 @@ export type Action =
   | (ActionBase & { readonly type: "moveBeat"; readonly beatId: string; readonly delta: number })
   | (ActionBase & { readonly type: "prepareBeat"; readonly beatId: string })
   | (ActionBase & { readonly type: "advanceBeat" })
+  | (ActionBase & {
+      readonly type: "writeEvent";
+      readonly title: string;
+      readonly kind: EventKind;
+      readonly gm: string;
+      readonly players?: string;
+      readonly characterId?: CharacterId;
+      readonly private?: boolean;
+      /** A room or hallway on the team's floor; omit to keep it unplaced, to run whenever. */
+      readonly where?: { readonly at: "room" | "hall"; readonly id: string };
+    })
   | (ActionBase & { readonly type: "drawEvent"; readonly where: WhereRequest; readonly kinds?: readonly EventKind[]; readonly objectiveSlotId?: string; readonly characterId?: CharacterId; readonly topic?: string })
   | (ActionBase & { readonly type: "rerollEvent"; readonly eventId: string })
   | (ActionBase & { readonly type: "offerEvents"; readonly eventId: string })
@@ -398,6 +409,7 @@ export type Action =
   | (ActionBase & { readonly type: "rerollNpcField"; readonly npcId: string; readonly field: NpcField; readonly tables: NpcTables })
   | (ActionBase & { readonly type: "editNpc"; readonly npcId: string; readonly patch: Partial<Omit<Npc, "id" | "kind" | "roleId" | "bot">> })
   | (ActionBase & { readonly type: "deleteNpc"; readonly npcId: string })
+  | (ActionBase & { readonly type: "createNpc"; readonly kind: "somebody" | "nobody"; readonly name: string; readonly role?: string; readonly clearance?: Clearance; readonly bot?: boolean })
   // Debriefing (pp. 13, 26). GM scores and finishes; players vote and spend their own UP.
   | (ActionBase & {
       readonly type: "scoreDebrief";
@@ -426,7 +438,32 @@ export type Action =
   | (ActionBase & { readonly type: "rerollMissionSlot"; readonly slotId: string })
   | (ActionBase & { readonly type: "offerMissionOptions"; readonly slotId: string })
   | (ActionBase & { readonly type: "pickMissionOption"; readonly slotId: string; readonly index: number })
-  | (ActionBase & { readonly type: "editMissionSlot"; readonly slotId: string; readonly value?: string; readonly locked?: boolean; readonly audience?: SectionAudience })
+  | (ActionBase & {
+      readonly type: "editMissionSlot";
+      readonly slotId: string;
+      readonly value?: string;
+      readonly locked?: boolean;
+      readonly audience?: SectionAudience;
+      readonly title?: string;
+      readonly visibility?: "public" | "secret";
+      readonly delivery?: "briefing" | "later";
+    })
+  // Missions by hand (M3 Phase D).
+  | (ActionBase & { readonly type: "newMission"; readonly title: string; readonly names?: readonly string[] })
+  | (ActionBase & {
+      readonly type: "addMissionSlot";
+      readonly kind: "section" | "objective";
+      readonly title: string;
+      readonly value?: string;
+      readonly audience?: SectionAudience;
+      readonly visibility?: "public" | "secret";
+      readonly characterId?: CharacterId;
+      readonly delivery?: "briefing" | "later";
+      /** A bait note leading to it (an objective found in play, for one Troubleshooter). */
+      readonly bait?: string;
+    })
+  | (ActionBase & { readonly type: "removeMissionSlot"; readonly slotId: string })
+  | (ActionBase & { readonly type: "moveMissionSlot"; readonly slotId: string; readonly delta: number })
   | (ActionBase & { readonly type: "rerollMission" })
   | (ActionBase & { readonly type: "issueMission" })
   | (ActionBase & { readonly type: "deliverObjective"; readonly slotId: string })
@@ -443,6 +480,20 @@ export type Action =
   | (ActionBase & { readonly type: "rerollFloor"; readonly subsectorId: string })
   | (ActionBase & { readonly type: "setRoomLocked"; readonly subsectorId: string; readonly roomId: string; readonly locked: boolean })
   | (ActionBase & { readonly type: "revealMapFeature"; readonly subsectorId: string; readonly featureId: string; readonly revealed: boolean })
+  // Sectors by hand (M3 Phases D–E). GM only.
+  | (ActionBase & { readonly type: "newSector"; readonly tables: MapTables; readonly subsectors: number; readonly code?: string })
+  | (ActionBase & {
+      readonly type: "setSubsectorRooms";
+      readonly subsectorId: string;
+      readonly roomTypeIds: readonly string[];
+      readonly name?: string;
+      readonly links?: readonly FloorLink[];
+      /** Lay the floor out again (locked rooms stay). */
+      readonly layout: boolean;
+    })
+  | (ActionBase & { readonly type: "editRoom"; readonly subsectorId: string; readonly roomId: string; readonly name?: string; readonly clearance?: Clearance; readonly typeId?: string; readonly secret?: boolean })
+  | (ActionBase & { readonly type: "setFloor"; readonly subsectorId: string; readonly floor: Floor })
+  | (ActionBase & { readonly type: "setVttOptions"; readonly manageScenes: boolean })
   // Runs (D22). GM only.
   | (ActionBase & { readonly type: "setRunPhase"; readonly phase: RunPhase })
   | (ActionBase & { readonly type: "setClonesPerMission"; readonly clones: number })

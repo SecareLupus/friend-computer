@@ -398,7 +398,7 @@ export function restock(state: GameState, change: "generated" | "moved" | "rerol
 
 type EventAction = Extract<
   Action,
-  { type: "setEventPack" | "setEventOptions" | "drawEvent" | "rerollEvent" | "offerEvents" | "pickEvent" | "editEvent" | "runEvent" | "discardEvent" | "stockFloor" }
+  { type: "setEventPack" | "setEventOptions" | "writeEvent" | "drawEvent" | "rerollEvent" | "offerEvents" | "pickEvent" | "editEvent" | "runEvent" | "discardEvent" | "stockFloor" }
 >;
 
 export function findEvent(ev: EventsState, id: string): EventCard | undefined {
@@ -434,8 +434,45 @@ export function applyEventAction(state: GameState, action: EventAction): { state
     if (c !== undefined && (!Number.isInteger(c) || c < 0 || c > 100)) return "delivery chance is a percentage";
     return updated(withEvents({ ...ev, ...(c !== undefined && { deliveryChance: c }) }), "options");
   }
-  const pack = ev.pack;
-  if (!pack) return "load an event pack first";
+  if (action.type === "writeEvent") {
+    // A hand-written event (D24): placed on the team's floor (a map marker), or unplaced, to run whenever.
+    for (const t of [action.title, action.gm, action.players ?? ""]) if (typeof t !== "string" || t.length > MAX_TEXT) return "text too long";
+    if (action.title.trim() === "" || action.gm.trim() === "") return "an event needs a title and what happens";
+    if (!EVENT_KINDS.includes(action.kind)) return "unknown event kind";
+    if (action.characterId !== undefined && !state.characters[action.characterId]) return `no character ${action.characterId}`;
+    if (action.private === true && action.characterId === undefined) return "a private event needs its Troubleshooter";
+    const here = currentSub(state.sector);
+    let where: EventWhere = { kind: "anywhere", label: "somewhere nearby" };
+    if (action.where) {
+      if (!here?.floor) return "the team's floor isn't generated";
+      const w = resolveWhere(new RngCursor(state.rng), state.sector, action.where);
+      if (typeof w === "string") return w;
+      if (w.kind !== action.where.at || ("id" in w && w.id !== action.where.id)) return `no ${action.where.at} ${action.where.id} on this floor`;
+      where = w;
+    }
+    const card: EventCard = {
+      id: `e${String(ev.nextId)}`,
+      specId: "hand",
+      title: action.title.trim(),
+      kind: action.kind,
+      where,
+      ...(action.where && here && { subsectorId: here.id }),
+      gm: action.gm.trim(),
+      ...(action.players !== undefined && action.players.trim() !== "" && { players: action.players.trim() }),
+      ...(action.characterId !== undefined && { characterId: action.characterId }),
+      private: action.private === true,
+      ai: false,
+    };
+    const next: EventsState =
+      action.where && here
+        ? { ...ev, stocked: { ...ev.stocked, [here.id]: [...(ev.stocked[here.id] ?? []), card] }, nextId: ev.nextId + 1 }
+        : { ...ev, queued: [...ev.queued, card], nextId: ev.nextId + 1 };
+    return updated(withEvents(next), "written");
+  }
+  // Editing, running and discarding work without a pack (hand-written events, D24).
+  const needsPack = action.type !== "editEvent" && action.type !== "runEvent" && action.type !== "discardEvent";
+  if (!ev.pack && needsPack) return "load an event pack first";
+  const pack: EventPack = ev.pack ?? { id: "", name: "", grammar: {}, events: [] };
   const sub = currentSub(state.sector);
   switch (action.type) {
     case "drawEvent": {

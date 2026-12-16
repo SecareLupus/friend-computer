@@ -12,6 +12,7 @@ import { applyEventAction, findEvent, fireTriggers, pruneQueue, restock } from "
 import { applyAssistAction, assistLevels, trackAssist } from "./assist.js";
 import { applyOracleAction } from "./oracle.js";
 import { applyBeatAction } from "./beats.js";
+import { applySectorEdit } from "./sector-edit.js";
 import { applyDebriefAction } from "./debrief.js";
 import { applyConsequence, applyRollEffect, type CharacterLog } from "./consequences.js";
 import { rollNodeDice } from "./node.js";
@@ -165,6 +166,10 @@ function applyAction(state: GameState, action: Action): ApplyResult {
     case "rerollMission":
     case "issueMission":
     case "deliverObjective":
+    case "newMission":
+    case "addMissionSlot":
+    case "removeMissionSlot":
+    case "moveMissionSlot":
     case "clearMission": {
       const step = applyMissionAction(state, action);
       if (typeof step === "string") return fail(step);
@@ -208,6 +213,18 @@ function applyAction(state: GameState, action: Action): ApplyResult {
       if (typeof step === "string") return fail(step);
       return emit(step.state, step.content, []);
     }
+    case "newSector":
+    case "setSubsectorRooms":
+    case "editRoom":
+    case "setFloor": {
+      const step = applySectorEdit(state, action);
+      if (typeof step === "string") return fail(step);
+      return emit(step.state, step.content, []);
+    }
+    case "setVttOptions": {
+      if (action.by.kind !== "gm") return fail("only the GM sets VTT options");
+      return emit({ ...state, vtt: { manageScenes: action.manageScenes === true } }, [{ type: "assistUpdated", by: action.by, audience: { kind: "gm" }, change: "vtt" }], []);
+    }
     case "askOracle": {
       const step = applyOracleAction(state, action);
       if (typeof step === "string") return fail(step);
@@ -221,6 +238,7 @@ function applyAction(state: GameState, action: Action): ApplyResult {
     }
     case "setEventPack":
     case "setEventOptions":
+    case "writeEvent":
     case "drawEvent":
     case "rerollEvent":
     case "offerEvents":
@@ -244,6 +262,7 @@ function applyAction(state: GameState, action: Action): ApplyResult {
     case "generateNpc":
     case "rerollNpcField":
     case "editNpc":
+    case "createNpc":
     case "deleteNpc": {
       const step = applyNpcAction(state, action);
       if (typeof step === "string") return fail(step);

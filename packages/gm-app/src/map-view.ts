@@ -16,6 +16,8 @@ import {
   type Sector,
 } from "@friend-computer/core";
 import { h, options } from "./dom.js";
+import { handSectorControls, roomEditor, roomListEditor } from "./room-list-view.js";
+import { gridEditor, gridOpen, openGrid } from "./grid-editor.js";
 
 /** The console's Sector panel (D22): generate, move, re-roll with locks, reveal secrets. */
 
@@ -103,7 +105,7 @@ export function floorSvg(f: Floor, onRoom?: (r: Room) => void, selected = "", ma
   return root;
 }
 
-export function sectorPanel(state: GameState, submit: (a: Action) => void): HTMLElement {
+export function sectorPanel(state: GameState, submit: (a: Action) => void, rerender: () => void = () => undefined): HTMLElement {
   const sector = state.sector;
   const preset = h("select", { "aria-label": "Sector preset" }, ...options(SECTOR_PRESETS.map((p) => [p.id, p.name] as const), ui.presetId));
   preset.addEventListener("change", () => (ui.presetId = preset.value));
@@ -127,8 +129,8 @@ export function sectorPanel(state: GameState, submit: (a: Action) => void): HTML
     },
     sector ? "New sector" : "Generate a sector",
   );
-  const head = h("div", { class: "actions" }, preset, mode, populationLabel, generate);
-  if (!sector) return h("div", {}, head, h("p", { class: "meta" }, "No sector yet. One click makes a self-sufficient sector and the first subsector's floor."));
+  const head = h("div", {}, h("div", { class: "actions" }, preset, mode, populationLabel, generate), handSectorControls(state, submit, () => mapTables(ui.presetId)));
+  if (!sector) return h("div", {}, head, h("p", { class: "meta" }, "No sector yet. One click makes a self-sufficient sector and the first subsector's floor; or start a blank one and build it room by room."));
 
   const sub = sector.subsectors.find((s) => s.id === sector.current);
   if (sector.fullScale) return fullScalePanel(sector, head, submit, state.events.stocked);
@@ -146,9 +148,19 @@ export function sectorPanel(state: GameState, submit: (a: Action) => void): HTML
     ),
   );
   const floor = sub?.floor;
-  if (!sub || !floor) return h("div", {}, head, h("p", {}, `Sector ${sector.code}`), subs);
+  if (sub && gridOpen(sector, sub)) return h("div", {}, head, h("p", {}, h("strong", {}, `Sector ${sector.code}, ${sub.name}: grid editor`)), gridEditor(sector, sub, submit, rerender));
+  if (!sub || !floor) {
+    return h(
+      "div",
+      {},
+      head,
+      h("p", {}, `Sector ${sector.code}`),
+      subs,
+      sub ? roomListEditor(sector, sub, submit) : "",
+      sub ? h("div", { class: "actions" }, h("button", { type: "button", onclick: () => openGrid(sector, sub, rerender) }, "Draw this floor in the grid editor")) : "",
+    );
+  }
 
-  const selected = floor.rooms.find((r) => r.id === ui.selected);
   const secrets = secretIds(floor);
   const describeSecret = (id: string) => {
     const room = floor.rooms.find((r) => r.id === id);
@@ -186,13 +198,19 @@ export function sectorPanel(state: GameState, submit: (a: Action) => void): HTML
           floor,
           (r) => {
             ui.selected = r.id === ui.selected ? "" : r.id;
-            submit({ type: "setRoomLocked", by: GM, subsectorId: sub.id, roomId: r.id, locked: r.locked !== true });
+            host.replaceChildren(drawing());
+            editorHost.replaceChildren(selectedEditor());
           },
           ui.selected,
           markersFor(floor, state.events.stocked[sub.id] ?? []),
           openEvent,
         );
   const host = h("div", { class: "floor-host" }, drawing());
+  const selectedEditor = () => {
+    const r = floor.rooms.find((x) => x.id === ui.selected);
+    return r ? roomEditor(state, sub, r, submit) : h("span", { class: "meta" }, "Click a room to select it: rename, retype, lock it.");
+  };
+  const editorHost = h("div", {}, selectedEditor());
   return h(
     "div",
     {},
@@ -203,10 +221,12 @@ export function sectorPanel(state: GameState, submit: (a: Action) => void): HTML
       "div",
       { class: "actions" },
       h("button", { type: "button", onclick: () => submit({ type: "rerollFloor", by: GM, subsectorId: sub.id }) }, "Re-roll this floor (keeps 🔒 rooms)"),
+      h("button", { type: "button", onclick: () => openGrid(sector, sub, rerender) }, "Edit in the grid editor"),
       h("label", { class: "inline" }, view, " Show what players see"),
-      h("span", { class: "meta" }, selected ? `Selected: ${selected.name}` : "Click a room to lock or unlock it."),
     ),
+    editorHost,
     host,
+    roomListEditor(sector, sub, submit),
     reveal,
   );
 }

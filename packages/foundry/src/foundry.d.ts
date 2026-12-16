@@ -43,6 +43,8 @@ declare global {
   interface FoundryScene extends FoundryEmbedded {
     readonly name: string;
     readonly active: boolean;
+    readonly width: number;
+    readonly height: number;
     readonly walls: Iterable<FoundryEmbedded & { readonly c: readonly number[]; readonly door: number; readonly ds: number }>;
     readonly drawings: Iterable<FoundryEmbedded & { readonly text?: string }>;
     createEmbeddedDocuments(type: string, data: readonly object[]): Promise<unknown>;
