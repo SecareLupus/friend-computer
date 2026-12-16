@@ -311,6 +311,8 @@ building browser-only storage that would later be replaced.
   most important always on the topline, the rest reachable).
 - Contextual prompts (The Computer's die, heat, decanting, lulls, beats) are **triggers
   that draw filtered events** (topics, random-eligibility, room features), extending D23.
+- Building by hand never needs a pack: Suggest borrows from the loaded pack only when
+  asked. Grid-editor problems are warnings, never refusals.
 - Prepared items that post to players stay queued until moot (each trigger defines when);
   nothing posts without a GM action.
 - Sectors can be built from a room list or in a grid editor; any floor, generated or not,

@@ -70,6 +70,17 @@ export function ideas(state: GameState, clock: Clock, now: number): Idea[] {
   if (phase === "briefing" && state.mission && !state.mission.issued) out.push({ id: "issue", area: "mission", text: "The briefing is due.", button: "Issue the mission", action: { type: "issueMission", by: GM } });
   if (phase === "briefing" && state.mission?.issued === true && beats.length === 0) out.push({ id: "toOutfitting", area: "pacing", text: "Briefing done.", button: "Move to Outfitting", action: { type: "setRunPhase", by: GM, phase: "outfitting" } });
   if (phase === "outfitting" && beats.length === 0) out.push({ id: "toMission", area: "pacing", text: "Gear handed out?", button: "Start the mission", action: { type: "setRunPhase", by: GM, phase: "mission" } });
+  // An event made ready (a beat's, or a draw): running it is the GM's call.
+  const drawn = state.events.drawn;
+  if (drawn) out.push({ id: `run:${drawn.id}`, area: "pacing", text: `Ready to run: "${drawn.title}" (${drawn.where.label}).`, button: "Run it", action: { type: "runEvent", by: GM, eventId: drawn.id } });
+  // The current beat's place is on another floor: take the team there (its prepared floor is used as it is).
+  const sector = state.sector;
+  const placeType = timing?.beat.place?.typeId;
+  const hereFloor = sector?.subsectors.find((x) => x.id === sector.current)?.floor;
+  if (phase === "mission" && sector && !sector.fullScale && placeType !== undefined && !hereFloor?.rooms.some((r) => r.typeId === placeType)) {
+    const there = sector.subsectors.find((x) => x.id !== sector.current && (x.floor?.rooms.some((r) => r.typeId === placeType) ?? x.roomTypeIds.includes(placeType)));
+    if (there) out.push({ id: `move:${there.id}`, area: "sector", text: `"${timing?.beat.title ?? ""}" happens in ${there.name}.`, button: `Take the team to ${there.name}`, action: { type: "goToSubsector", by: GM, subsectorId: there.id } });
+  }
   if (phase === "mission") {
     const lull = Clock.minutes(clock.lastEventRan, now);
     // A lull: draw where the current beat is, if its place is on this floor.

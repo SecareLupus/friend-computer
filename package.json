@@ -20,7 +20,7 @@
     "link:foundry": "node scripts/link-foundry.mjs",
     "build:foundry": "npm run build -w @friend-computer/foundry",
     "watch:foundry": "npm run watch -w @friend-computer/foundry",
-    "e2e": "npm run build:foundry && tsc -b packages/gm-server && node e2e/play-through.mjs"
+    "e2e": "npm run build:foundry && tsc -b packages/gm-server && node e2e/play-through.mjs && node e2e/unprepared.mjs && node e2e/by-hand.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
