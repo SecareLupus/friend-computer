@@ -393,6 +393,60 @@ try {
     if (!reports.some((r) => r.includes("Moxie")) || !reports.some((r) => r.includes("NPCs made"))) throw new Error(`reports missing: ${reports.join(" | ")}`);
     return `${String(reports.length)} reports; topline: ${(await popup.locator("#feed .topline li").allTextContents()).join(" | ") || "nothing urgent"}`;
   });
+  // --- Triggers and rulings (M3 Phase B) ---------------------------------------------------------
+  const gmTroubleshooter = () => popup.locator("#characters li").filter({ hasText: "GM-controlled" }).first();
+  await step("IntSec heat: the GM-controlled Troubleshooter reaches 4 flags; an IntSec event is queued as an obligation", async () => {
+    const li = gmTroubleshooter();
+    const name = await li.locator("strong").innerText();
+    const details = li.locator("details").first();
+    if (!(await details.evaluate((d) => d.open))) await details.locator("summary").click();
+    for (let i = 1; i <= 5; i++) {
+      await li.locator("button", { hasText: "+1" }).last().click();
+      await popup.waitForFunction(([n, k]) => [...document.querySelectorAll("#characters li")].some((x) => x.textContent.includes(n) && x.textContent.includes(`${k}★`)), [name, i], { timeout: 10000 });
+    }
+    const card = popup.locator("#feed .obligations li.event", { hasText: "intsec heat" });
+    await card.waitFor({ timeout: 10000 });
+    return `${name}: ${await card.locator(".slot-head strong").innerText()}`;
+  });
+  await step("a hopeless roll: Suggest gives even odds; The Computer's die queues a correction; the failure offers the consequence table", async () => {
+    const name = await gmTroubleshooter().locator("strong").innerText();
+    const f = popup.locator("#request form");
+    await selectStartingWith(f.locator("[name=characterId]"), name.split("-R-")[0] + "-R-");
+    await f.locator("[name=stat]").selectOption("brains");
+    await f.locator("[name=skill]").selectOption("stealth");
+    await f.locator("button", { hasText: "Suggest" }).click();
+    const suggestedDiff = await f.locator("[name=difficulty]").inputValue();
+    await request({ who: name.split("-R-")[0], action: `Sneak past the whole of IntSec ${RUN}`, stat: "brains", skill: "stealth", difficulty: 10 });
+    const card = popup.locator("#rolls li.phase-requested").first();
+    await card.locator("button", { hasText: "Accept for them" }).click();
+    await popup.locator("#rolls li button", { hasText: /^Roll$/ }).first().click();
+    await popup.locator("#rolls li button", { hasText: "Close Moxie & resolve" }).first().click();
+    // Most Wanted: attention on any face, so a correction is prepared.
+    const correction = popup.locator("#feed .obligations li.event", { hasText: "computer attention" });
+    await correction.waitFor({ timeout: 10000 });
+    const table = popup.locator("#consequences details", { hasText: "Sneak past" }).first();
+    await table.waitFor({ timeout: 10000 });
+    const before = await status(name.split("-R-")[0]);
+    await table.locator("tr", { hasText: "An XP fine of 50" }).locator("button", { hasText: "Apply" }).click();
+    await popup.waitForFunction((b) => ![...document.querySelectorAll("#characters li .meta")].some((m) => m.textContent === b), before, { timeout: 10000 });
+    const after = await status(name.split("-R-")[0]);
+    const summary = await table.locator("summary").innerText();
+    // Run the prepared correction: it posts like any event.
+    const cardsBefore = await p2.page.evaluate(() => game.messages.contents.filter((m) => m.content.includes("fc-event")).length);
+    await correction.locator("button", { hasText: "Run it" }).click();
+    await p2.page.waitForFunction((n) => game.messages.contents.filter((m) => m.content.includes("fc-event")).length > n, cardsBefore, { timeout: 10000 });
+    return `Suggest → DIFF ${suggestedDiff}; ${summary}; ${before} → ${after}`;
+  });
+  await step("the oracle answers the GM, and only the GM", async () => {
+    await popup.locator("#oracle input[aria-label='Oracle question']").fill(`Is the door locked? ${RUN}`);
+    await popup.locator("#oracle select[aria-label='Likelihood']").selectOption("likely");
+    await popup.locator("#oracle button", { hasText: "Ask" }).click();
+    const answer = popup.locator("#oracle ol li", { hasText: RUN }).first();
+    await answer.waitFor({ timeout: 10000 });
+    const p2Text = await p2.page.evaluate(() => document.body.innerText + JSON.stringify([...game.messages].map((m) => m.content)));
+    if (p2Text.includes(`Is the door locked? ${RUN}`)) throw new Error("the oracle reached a player");
+    return await answer.innerText();
+  });
   await step("full scale: a 3,000-citizen sector; Foundry gets one Scene with the first blocks in place", async () => {
     await popup.locator("#sector select[aria-label='Map size']").selectOption("full");
     await popup.locator("#sector input[aria-label='Citizens']").fill("3000");

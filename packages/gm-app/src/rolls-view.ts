@@ -1,3 +1,4 @@
+import { DIFFICULTY_LADDER, evenOdds } from "./rulings-view.js";
 import {
   dieSuccesses,
   fullName,
@@ -42,6 +43,23 @@ export function requestForm(ctx: RollContext): HTMLFormElement {
   target.addEventListener("change", () => {
     if (target.value !== "" && effect.value === "none") effect.value = "attack";
   });
+  // Difficulty: the book's ladder (p27), and an even-odds suggestion for this NODE (ours).
+  const difficulty = h("input", { name: "difficulty", type: "number", value: 2, min: 1, max: 10, required: true });
+  const ladder = h("select", { "aria-label": "Difficulty ladder" }, ...options([["", "Ladder…"], ...DIFFICULTY_LADDER.map(([n, l]): [string, string] => [String(n), `${String(n)}: ${l}`])]));
+  ladder.addEventListener("change", () => {
+    if (ladder.value !== "") difficulty.value = ladder.value;
+    ladder.value = "";
+  });
+  const suggest = h("button", {
+    type: "button",
+    title: "About even odds for this Troubleshooter's Stat + Skill",
+    onclick: () => {
+      const f = new FormData(form);
+      const c = ctx.state.characters[String(f.get("characterId"))];
+      if (!c) return;
+      difficulty.value = String(evenOdds(c.stats[f.get("stat") as Stat] + c.skills[f.get("skill") as Skill]));
+    },
+  }, "Suggest");
 
   const form = h(
     "form",
@@ -53,7 +71,7 @@ export function requestForm(ctx: RollContext): HTMLFormElement {
       { class: "grid" },
       h("label", {}, "Stat", h("select", { name: "stat" }, ...options(statOptions, "violence"))),
       h("label", {}, "Skill", h("select", { name: "skill" }, ...options(skillOptions, "guns"))),
-      h("label", {}, "Difficulty", h("input", { name: "difficulty", type: "number", value: 2, min: 1, max: 10, required: true })),
+      h("label", {}, "Difficulty", difficulty, ladder, suggest),
       h("label", {}, "Target", target),
       h("label", {}, "…or NPC target", h("input", { name: "targetNpc", maxlength: 80, placeholder: "Scrubot" })),
       h("label", {}, "Effect", effect),
@@ -123,6 +141,10 @@ function rollCard(ctx: RollContext, r: RollSession): HTMLElement {
 
   const body: (Node | string)[] = [];
   const buttons: HTMLElement[] = [];
+  // The Computer's die: the GM decides its lesson or correction (p28). A prepared one is queued at Lead/Help.
+  if (r.dice?.computerAttention === true && !ctx.state.events.queued.some((q) => q.trigger?.kind === "computer_attention" && q.trigger.characterId === r.characterId)) {
+    buttons.push(btn("⚠ Suggest The Computer's correction", { type: "drawEvent", by: GM, where: { at: "floor" }, topic: "computer_attention", characterId: r.characterId }));
+  }
   switch (r.phase) {
     case "requested":
       body.push(gmControlled ? "GM-controlled: accept on their behalf." : "Waiting for the player to accept or counter.");

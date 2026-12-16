@@ -8,8 +8,9 @@ import { applyRunAction } from "./run.js";
 import { applySectorAction, prepareNextFloors } from "./sector-actions.js";
 import { applyMissionAction } from "./mission.js";
 import { applyNpcAction } from "./npc.js";
-import { applyEventAction, findEvent, restock } from "./event.js";
+import { applyEventAction, findEvent, fireTriggers, pruneQueue, restock } from "./event.js";
 import { applyAssistAction, assistLevels, trackAssist } from "./assist.js";
+import { applyOracleAction } from "./oracle.js";
 import { applyDebriefAction } from "./debrief.js";
 import { applyConsequence, applyRollEffect, type CharacterLog } from "./consequences.js";
 import { rollNodeDice } from "./node.js";
@@ -33,7 +34,9 @@ export const MAX_NOTE_LENGTH = 2000;
  */
 export function apply(state: GameState, action: Action): ApplyResult {
   const r = applyAction(state, action);
-  return r.ok ? { ...r, state: trackAssist(r.state, action) } : r;
+  if (!r.ok) return r;
+  // Triggers prepare events, queued until run or moot (D24).
+  return { ...r, state: pruneQueue(fireTriggers(state, trackAssist(r.state, action), action)) };
 }
 
 function applyAction(state: GameState, action: Action): ApplyResult {
@@ -185,6 +188,11 @@ function applyAction(state: GameState, action: Action): ApplyResult {
     case "setAssistTimes":
     case "reviewFloor": {
       const step = applyAssistAction(state, action);
+      if (typeof step === "string") return fail(step);
+      return emit(step.state, step.content, []);
+    }
+    case "askOracle": {
+      const step = applyOracleAction(state, action);
       if (typeof step === "string") return fail(step);
       return emit(step.state, step.content, []);
     }

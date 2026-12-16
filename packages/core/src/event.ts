@@ -1,6 +1,6 @@
 import type { CharacterId } from "./character.js";
 import { Expander, validGrammar, type ExpandTrace, type Grammar } from "./grammar.js";
-import { HALLWAY_WIDTHS, type Floor, type HallwayKind, type Sector, type Subsector } from "./map.js";
+import { HALLWAY_WIDTHS, type Floor, type HallwayKind, type Room, type Sector, type Subsector } from "./map.js";
 import { RngCursor } from "./rng.js";
 import { assistLevels } from "./assist.js";
 import type { GameState } from "./state.js";
@@ -47,9 +47,35 @@ export interface EventSpec {
   readonly private?: boolean;
   /** An NPC role met here (content role id). */
   readonly npc?: string;
-  /** A vehicle for a pending objective; drawn only for delivery. */
+  /** Legacy (D23): a vehicle for a pending objective. Same as topic "delivery". */
   readonly delivery?: boolean;
+  /** What triggers can draw it (D24): computer_attention, intsec_heat, decant, aftermath, delivery, … */
+  readonly topics?: readonly string[];
+  /** Can turn up in an ordinary random draw. Default: yes without topics, no with. */
+  readonly random?: boolean;
+  /** Room features it needs (all of them); fits any room that has them. */
+  readonly features?: readonly string[];
   readonly weight?: number;
+}
+
+export const topicsOf = (s: EventSpec): readonly string[] => s.topics ?? (s.delivery === true ? ["delivery"] : []);
+export const isRandom = (s: EventSpec): boolean => s.random ?? topicsOf(s).length === 0;
+
+/** Triggers that prepare an event (D24), the area whose level governs them, and when they go moot. */
+export const TRIGGERS = {
+  computer_attention: { area: "rulings", moot: "the team moves to another floor or the phase changes" },
+  intsec_heat: { area: "pacing", moot: "their flags drop below 4, or they die" },
+  decant: { area: "pacing", moot: "the next mission" },
+  aftermath: { area: "pacing", moot: "a new combat starts or the phase changes" },
+} as const;
+export type TriggerKind = keyof typeof TRIGGERS;
+
+export interface Trigger {
+  readonly kind: TriggerKind;
+  readonly characterId?: CharacterId;
+  readonly subsectorId?: string;
+  readonly phase: string;
+  readonly run: number;
 }
 
 export interface EventPack {
@@ -63,7 +89,7 @@ export type EventWhere =
   | { readonly kind: "anywhere"; readonly label: string }
   | { readonly kind: "hall"; readonly id?: string; readonly hall: HallwayKind; readonly label: string }
   | { readonly kind: "duct"; readonly id?: string; readonly label: string }
-  | { readonly kind: "room"; readonly id?: string; readonly typeId: string; readonly label: string };
+  | { readonly kind: "room"; readonly id?: string; readonly typeId: string; readonly label: string; readonly features?: readonly string[] };
 
 export interface EventCard {
   readonly id: string;
@@ -83,6 +109,8 @@ export interface EventCard {
   readonly ai: boolean;
   /** Stocked: the GM has run it. */
   readonly ran?: boolean;
+  /** Queued by a trigger (D24). */
+  readonly trigger?: Trigger;
 }
 
 export interface EventsState {
@@ -96,10 +124,12 @@ export interface EventsState {
   readonly stocked: Readonly<Record<string, readonly EventCard[]>>;
   /** Events run this mission, oldest first. */
   readonly log: readonly EventCard[];
+  /** Prepared by triggers; stay until run, discarded or moot (D24). */
+  readonly queued: readonly EventCard[];
   readonly nextId: number;
 }
 
-export const FIRST_EVENTS: EventsState = { deliveryChance: DEFAULT_DELIVERY_CHANCE, stocked: {}, log: [], nextId: 1 };
+export const FIRST_EVENTS: EventsState = { deliveryChance: DEFAULT_DELIVERY_CHANCE, stocked: {}, log: [], queued: [], nextId: 1 };
 const MAX_LOG = 200;
 const MAX_TEXT = 4000;
 
@@ -117,6 +147,8 @@ export function validEventPack(p: unknown): p is EventPack {
     if (y.halls !== undefined && (!Array.isArray(y.halls) || !y.halls.every((h) => halls.includes(h)))) return false;
     if (y.rooms !== undefined && (!Array.isArray(y.rooms) || !y.rooms.every((r) => typeof r === "string"))) return false;
     if (y.weight !== undefined && (typeof y.weight !== "number" || !(y.weight >= 0) || y.weight > 1000)) return false;
+    const words = (v: unknown) => v === undefined || (Array.isArray(v) && v.length <= 20 && v.every((t) => typeof t === "string" && /^[a-z_]{1,40}$/.test(t)));
+    if (!words(y.topics) || !words(y.features) || (y.random !== undefined && typeof y.random !== "boolean")) return false;
   }
   return true;
 }
@@ -140,6 +172,11 @@ function hallLabel(floor: Floor, hallId: string): { hall: HallwayKind; label: st
   return { hall: h.kind, label: `the ${h.kind === "concourse" ? "concourse" : `${h.kind} hallway`}${between}` };
 }
 
+function roomWhere(sector: Sector | undefined, r: Room): EventWhere {
+  const features = sector?.roomTypes[r.typeId]?.features;
+  return { kind: "room", id: r.id, typeId: r.typeId, label: `the ${r.name}`, ...(features && features.length > 0 && { features }) };
+}
+
 /** Resolve a where request against the team's floor; random picks use the RNG. */
 export function resolveWhere(rng: RngCursor, sector: Sector | undefined, req: WhereRequest): EventWhere | string {
   const floor = currentSub(sector)?.floor;
@@ -152,7 +189,7 @@ export function resolveWhere(rng: RngCursor, sector: Sector | undefined, req: Wh
   };
   const pickRoom = (): EventWhere => {
     const r = rooms.length > 0 ? rooms[rng.int(0, rooms.length - 1)] : undefined;
-    return r ? { kind: "room", id: r.id, typeId: r.typeId, label: `the ${r.name}` } : { kind: "anywhere", label: "somewhere nearby" };
+    return r ? roomWhere(sector, r) : { kind: "anywhere", label: "somewhere nearby" };
   };
   switch (req.at) {
     case "anywhere":
@@ -171,18 +208,22 @@ export function resolveWhere(rng: RngCursor, sector: Sector | undefined, req: Wh
     case "room": {
       if (req.id === undefined) return pickRoom();
       const r = floor?.rooms.find((x) => x.id === req.id);
-      return r ? { kind: "room", id: r.id, typeId: r.typeId, label: `the ${r.name}` } : `no room ${req.id} on this floor`;
+      return r ? roomWhere(sector, r) : `no room ${req.id} on this floor`;
     }
   }
 }
 
-const anywhere = (s: EventSpec) => s.halls === undefined && s.rooms === undefined && s.ducts !== true;
+const anywhere = (s: EventSpec) => s.halls === undefined && s.rooms === undefined && s.ducts !== true && s.features === undefined;
 
 export function fits(spec: EventSpec, where: EventWhere): boolean {
   if (anywhere(spec)) return true;
   if (where.kind === "hall") return spec.halls?.includes(where.hall) === true;
   if (where.kind === "duct") return spec.ducts === true;
-  if (where.kind === "room") return spec.rooms?.includes(where.typeId) === true;
+  if (where.kind === "room") {
+    if (spec.rooms?.includes(where.typeId) === true) return true;
+    const need = spec.features;
+    return need !== undefined && need.length > 0 && need.every((f) => where.features?.includes(f) === true);
+  }
   return false;
 }
 
@@ -200,6 +241,8 @@ export interface DrawContext {
   readonly mayDeliver: boolean;
   /** Make the event about this Troubleshooter (`{my_name}`). */
   readonly aboutId?: CharacterId;
+  /** Draw only events with this topic (a trigger, or a "Suggest" for one). */
+  readonly topic?: string;
 }
 
 /** Undelivered "found in play" objectives of an issued mission. */
@@ -234,21 +277,26 @@ export function drawEvent(rng: RngCursor, ctx: DrawContext, id: string, excludeS
   const pending = pendingObjectives(state);
   let objective = ctx.objectiveSlotId !== undefined ? pending.find((s) => s.id === ctx.objectiveSlotId) : undefined;
   if (ctx.objectiveSlotId !== undefined && !objective) return `no pending objective ${ctx.objectiveSlotId}`;
-  // A forced delivery takes any delivery event; a random one respects the GM's kind filter.
-  const kindOk = (s: EventSpec) => ctx.objectiveSlotId !== undefined || !ctx.kinds || ctx.kinds.length === 0 || ctx.kinds.includes(s.kind);
-  const deliveries = pack.events.filter((s) => s.delivery === true && kindOk(s) && fits(s, where));
-  const deliveriesAnywhere = deliveries.length > 0 ? deliveries : pack.events.filter((s) => s.delivery === true && kindOk(s) && anywhere(s));
-  if (!objective && ctx.mayDeliver && pending.length > 0 && deliveriesAnywhere.length > 0 && rng.int(1, 100) <= state.events.deliveryChance) {
+  const kinds = ctx.kinds && ctx.kinds.length > 0 ? ctx.kinds : EVENT_KINDS;
+  // A trigger's topic, or a forced delivery, takes any kind; a random draw respects the GM's filter.
+  const kindOk = (s: EventSpec) => ctx.objectiveSlotId !== undefined || ctx.topic !== undefined || kinds.includes(s.kind);
+  const withTopic = (topic: string) => {
+    const all = pack.events.filter((s) => topicsOf(s).includes(topic) && kindOk(s));
+    const here = all.filter((s) => fits(s, where));
+    return here.length > 0 ? here : all.filter((s) => anywhere(s)).length > 0 ? all.filter((s) => anywhere(s)) : all;
+  };
+  if (!objective && ctx.topic === undefined && ctx.mayDeliver && pending.length > 0 && withTopic("delivery").length > 0 && rng.int(1, 100) <= state.events.deliveryChance) {
     objective = pending[rng.int(0, pending.length - 1)];
   }
+  const topic = objective ? "delivery" : ctx.topic;
   let spec: EventSpec | undefined;
-  if (objective) {
-    const pool = deliveriesAnywhere.filter((s) => s.id !== excludeSpec);
-    spec = weighted(rng, pool.length > 0 ? pool : deliveriesAnywhere, (s) => s.weight ?? 1);
-    if (!spec) return "the event pack has no delivery events";
+  if (topic !== undefined) {
+    const pool = withTopic(topic);
+    const fresh = pool.filter((s) => s.id !== excludeSpec);
+    spec = weighted(rng, fresh.length > 0 ? fresh : pool, (s) => s.weight ?? 1);
+    if (!spec) return `the event pack has no ${topic} events`;
   } else {
-    const kinds = ctx.kinds && ctx.kinds.length > 0 ? ctx.kinds : EVENT_KINDS;
-    const pool = pack.events.filter((s) => s.delivery !== true && kinds.includes(s.kind) && fits(s, where));
+    const pool = pack.events.filter((s) => isRandom(s) && kinds.includes(s.kind) && fits(s, where));
     const fresh = pool.filter((s) => s.id !== excludeSpec);
     const from = fresh.length > 0 ? fresh : pool;
     const present = EVENT_KINDS.filter((k) => from.some((s) => s.kind === k));
@@ -318,7 +366,7 @@ export function stockFloor(rng: RngCursor, state: GameState, pack: EventPack, su
   }
   for (const r of floor.rooms.filter((x) => !x.secret && !taken.has(x.id))) {
     if (rng.int(1, STOCK_ROOMS_PER_EVENT) !== 1) continue;
-    place({ kind: "room", id: r.id, typeId: r.typeId, label: `the ${r.name}` });
+    place(roomWhere(state.sector, r));
   }
   return { events, nextId: n };
 }
@@ -355,6 +403,8 @@ type EventAction = Extract<
 
 export function findEvent(ev: EventsState, id: string): EventCard | undefined {
   if (ev.drawn?.id === id) return ev.drawn;
+  const q = ev.queued.find((e) => e.id === id);
+  if (q) return q;
   for (const list of Object.values(ev.stocked)) {
     const e = list.find((x) => x.id === id);
     if (e) return e;
@@ -364,6 +414,7 @@ export function findEvent(ev: EventsState, id: string): EventCard | undefined {
 
 function replace(ev: EventsState, card: EventCard): EventsState {
   if (ev.drawn?.id === card.id) return { ...ev, drawn: card };
+  if (ev.queued.some((e) => e.id === card.id)) return { ...ev, queued: ev.queued.map((e) => (e.id === card.id ? card : e)) };
   const stocked = Object.fromEntries(Object.entries(ev.stocked).map(([k, list]) => [k, list.map((e) => (e.id === card.id ? card : e))]));
   return { ...ev, stocked };
 }
@@ -403,7 +454,8 @@ export function applyEventAction(state: GameState, action: EventAction): { state
           ...(action.kinds && { kinds: action.kinds }),
           ...(action.objectiveSlotId !== undefined && { objectiveSlotId: action.objectiveSlotId }),
           ...(action.characterId !== undefined && { aboutId: action.characterId }),
-          mayDeliver: action.characterId === undefined,
+          ...(action.topic !== undefined && { topic: action.topic }),
+          mayDeliver: action.characterId === undefined && action.topic === undefined,
         },
         `e${String(ev.nextId)}`,
       );
@@ -424,12 +476,14 @@ export function applyEventAction(state: GameState, action: EventAction): { state
         where: card.where,
         ...(card.subsectorId !== undefined && { subsectorId: card.subsectorId }),
         ...(card.objectiveSlotId !== undefined && { objectiveSlotId: card.objectiveSlotId }),
+        ...(card.trigger !== undefined && { topic: card.trigger.kind }),
+        ...(card.trigger?.characterId !== undefined && { aboutId: card.trigger.characterId }),
         mayDeliver: false,
       };
       if (action.type === "rerollEvent") {
         const next = drawEvent(rng, ctx, card.id, card.specId);
         if (typeof next === "string") return next;
-        return updated(withEvents(replace(ev, next), rng), "rerolled");
+        return updated(withEvents(replace(ev, card.trigger ? { ...next, trigger: card.trigger } : next), rng), "rerolled");
       }
       if (ev.drawn?.id !== card.id) return "pick from 3 is for the drawn event";
       const options: EventCard[] = [];
@@ -471,7 +525,7 @@ export function applyEventAction(state: GameState, action: EventAction): { state
         return updated(withEvents(rest), "discarded");
       }
       const stocked = Object.fromEntries(Object.entries(ev.stocked).map(([k, l]) => [k, l.filter((e) => e.id !== action.eventId)]));
-      return updated(withEvents({ ...ev, stocked }), "discarded");
+      return updated(withEvents({ ...ev, stocked, queued: ev.queued.filter((e) => e.id !== action.eventId) }), "discarded");
     }
     case "runEvent": {
       const card = findEvent(ev, action.eventId);
@@ -480,8 +534,8 @@ export function applyEventAction(state: GameState, action: EventAction): { state
       const content: ContentEventBody[] = [{ type: "eventsUpdated", by: action.by, audience: gm, change: "ran" }];
       if (card.players !== undefined && card.players !== "") {
         const owner = card.characterId !== undefined ? state.characters[card.characterId]?.owner : undefined;
-        if (card.private && owner === undefined) return "the event is private, but its Troubleshooter has no player";
-        content.push({
+        // Private to a GM-controlled Troubleshooter: the GM already knows; nothing is posted.
+        if (!(card.private && owner === undefined)) content.push({
           type: "eventRan",
           by: action.by,
           audience: card.private && owner !== undefined ? { kind: "players", playerIds: [owner] } : { kind: "all" },
@@ -491,7 +545,8 @@ export function applyEventAction(state: GameState, action: EventAction): { state
         });
       }
       let next: EventsState;
-      if (ev.drawn?.id === card.id) {
+      if (ev.queued.some((e) => e.id === card.id)) next = { ...ev, queued: ev.queued.filter((e) => e.id !== card.id) };
+      else if (ev.drawn?.id === card.id) {
         const { drawn: _d, options: _o, ...rest } = ev;
         void [_d, _o];
         next = rest;
@@ -508,4 +563,76 @@ export function applyEventAction(state: GameState, action: EventAction): { state
       return updated(withEvents({ ...ev, stocked: { ...ev.stocked, [sub.id]: r.events }, nextId: r.nextId }, rng), "stocked");
     }
   }
+}
+
+// --- triggers (D24) -----------------------------------------------------------------------------------
+
+const MAX_QUEUE = 20;
+
+/** Triggers fired by an action: what changed between before and after. */
+export function firedTriggers(before: GameState, after: GameState, action: Action): { kind: TriggerKind; characterId?: CharacterId }[] {
+  const out: { kind: TriggerKind; characterId?: CharacterId }[] = [];
+  for (const r of after.rolls) {
+    const prev = before.rolls.find((x) => x.id === r.id);
+    if (r.dice?.computerAttention === true && prev?.dice === undefined) out.push({ kind: "computer_attention", characterId: r.characterId });
+  }
+  for (const c of Object.values(after.characters)) {
+    const b = before.characters[c.id];
+    if (!b) continue;
+    if (b.treasonStars <= 3 && c.treasonStars >= 4) out.push({ kind: "intsec_heat", characterId: c.id });
+    if (c.cloneNumber > b.cloneNumber && after.run.number === before.run.number) out.push({ kind: "decant", characterId: c.id });
+  }
+  if (before.combat && !after.combat && action.type === "endCombat") out.push({ kind: "aftermath" });
+  return out;
+}
+
+/** Prepare an event for each trigger whose area is at Lead or Help (D24); at Quiet the GM asks. */
+export function fireTriggers(before: GameState, after: GameState, action: Action): GameState {
+  const pack = after.events.pack;
+  if (!pack) return after;
+  const fired = firedTriggers(before, after, action);
+  if (fired.length === 0) return after;
+  const levels = assistLevels(after);
+  const rng = new RngCursor(after.rng);
+  let ev = after.events;
+  const sub = currentSub(after.sector);
+  for (const f of fired) {
+    if (levels[TRIGGERS[f.kind].area] === "quiet") continue;
+    if (ev.queued.some((q) => q.trigger?.kind === f.kind && q.trigger.characterId === f.characterId)) continue;
+    const where = resolveWhere(rng, after.sector, { at: "floor" });
+    if (typeof where === "string") continue;
+    const card = drawEvent(
+      rng,
+      { state: after, pack, where, ...(sub && { subsectorId: sub.id }), topic: f.kind, ...(f.characterId !== undefined && { aboutId: f.characterId }), mayDeliver: false },
+      `e${String(ev.nextId)}`,
+    );
+    if (typeof card === "string") continue;
+    const trigger: Trigger = { kind: f.kind, ...(f.characterId !== undefined && { characterId: f.characterId }), ...(sub && { subsectorId: sub.id }), phase: after.run.phase, run: after.run.number };
+    ev = { ...ev, queued: [...ev.queued, { ...card, trigger }].slice(-MAX_QUEUE), nextId: ev.nextId + 1 };
+  }
+  return ev === after.events ? after : { ...after, rng: rng.state, events: ev };
+}
+
+/** Whether a queued event no longer makes sense (its trigger's moot point). */
+export function isMoot(state: GameState, card: EventCard): boolean {
+  const t = card.trigger;
+  if (!t) return false;
+  if (t.run !== state.run.number) return true;
+  const c = t.characterId !== undefined ? state.characters[t.characterId] : undefined;
+  if (t.characterId !== undefined && !c) return true;
+  switch (t.kind) {
+    case "computer_attention":
+      return state.sector?.current !== t.subsectorId || state.run.phase !== t.phase;
+    case "intsec_heat":
+      return c !== undefined && (c.treasonStars < 4 || c.wounds.dead);
+    case "decant":
+      return false;
+    case "aftermath":
+      return state.combat !== undefined || state.run.phase !== t.phase;
+  }
+}
+
+export function pruneQueue(state: GameState): GameState {
+  const queued = state.events.queued.filter((c) => !isMoot(state, c));
+  return queued.length === state.events.queued.length ? state : { ...state, events: { ...state.events, queued } };
 }

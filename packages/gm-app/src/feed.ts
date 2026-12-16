@@ -9,6 +9,7 @@ import {
   LEVEL_LABELS,
   LEVELS,
   pendingObjectives,
+  TRIGGERS,
   type Action,
   type Area,
   type GameState,
@@ -20,6 +21,7 @@ import { floorSvg, mapTables } from "./map-view.js";
 import { generateAction } from "./mission-view.js";
 import { randomTables } from "./run-view.js";
 import { npcTables } from "./npc-view.js";
+import { queuedCards } from "./rulings-view.js";
 
 /**
  * The GM's feed (M3, D24): obligations (prepared things used at a named GM action unless
@@ -238,6 +240,9 @@ export function feedPanel(ctx: FeedContext, now = Date.now()): HTMLElement {
       floor ? h("details", {}, h("summary", {}, "Preview"), h("div", { class: "floor-host small" }, floorSvg(floor))) : "",
     );
   });
+  // Trigger events queued for areas at Lead are obligations too (they stay until moot).
+  const queued = s.events.queued.filter((q) => q.trigger && levels[TRIGGERS[q.trigger.kind].area] === "lead");
+  const queuedList = queuedCards(s, queued, (a) => void ctx.submit(a));
   // Ideas: Lead areas only.
   const ideaList = ideas(s, clock, now).filter((i) => levels[i.area] === "lead" && visible(i, now));
   // Reports.
@@ -248,7 +253,14 @@ export function feedPanel(ctx: FeedContext, now = Date.now()): HTMLElement {
     {},
     dial(ctx),
     h("div", { class: "lanes" },
-      h("section", { class: "lane obligations" }, h("h3", {}, `Obligations (${String(floors.length)})`), floors.length > 0 ? h("ul", {}, ...floors) : h("p", { class: "meta" }, "Nothing prepared is waiting for you.")),
+      h(
+        "section",
+        { class: "lane obligations" },
+        h("h3", {}, `Obligations (${String(floors.length + queued.length)})`),
+        queuedList,
+        floors.length > 0 ? h("ul", {}, ...floors) : "",
+        floors.length + queued.length === 0 ? h("p", { class: "meta" }, "Nothing prepared is waiting for you.") : "",
+      ),
       h("section", { class: "lane ideas" }, h("h3", {}, `Ideas (${String(ideaList.length)})`), ideaList.length > 0 ? h("ul", {}, ...ideaList.map((i) => ideaRow(ctx, i))) : h("p", { class: "meta" }, "No ideas right now. Areas at Help show theirs in their own panel.")),
       h(
         "section",
