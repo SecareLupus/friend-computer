@@ -6,6 +6,7 @@ import type { RunPhase, RunState } from "./run.js";
 import type { MapTables } from "./map.js";
 import type { NpcField, NpcTables, Npc } from "./npc.js";
 import type { EventKind, EventPack, WhereRequest } from "./event.js";
+import type { Area, AssistTimes, Level } from "./assist.js";
 import type { FailPenalty, ObjectiveScore, RunSummary } from "./debrief.js";
 import type { MissionBriefing, MissionPack, SectionAudience } from "./mission.js";
 import type { Accusation, Correction, FavourRequest, PowerUse } from "./consequences.js";
@@ -103,6 +104,10 @@ export type ContentEvent = EventBase &
       }
     | {
         /** The mission's phase and options (D22). */
+        readonly type: "assistUpdated";
+        readonly change: string;
+      }
+    | {
         readonly type: "eventsUpdated";
         readonly change: string;
       }
@@ -341,8 +346,13 @@ export type Action =
   | (ActionBase & { readonly type: "cancelRoll"; readonly rollId: RollId })
   // Random events (M2.5). GM only.
   | (ActionBase & { readonly type: "setEventPack"; readonly pack: EventPack })
-  | (ActionBase & { readonly type: "setEventOptions"; readonly deliveryChance?: number; readonly autoStock?: boolean })
-  | (ActionBase & { readonly type: "drawEvent"; readonly where: WhereRequest; readonly kinds?: readonly EventKind[]; readonly objectiveSlotId?: string })
+  | (ActionBase & { readonly type: "setEventOptions"; readonly deliveryChance?: number })
+  // GM assist (M3, D24). GM only.
+  | (ActionBase & { readonly type: "setAssist"; readonly area: Area; readonly pin?: Level | null; readonly settled?: boolean })
+  | (ActionBase & { readonly type: "setAssistTimes"; readonly times: Partial<AssistTimes> })
+  | (ActionBase & { readonly type: "reviewFloor"; readonly subsectorId: string })
+  | (ActionBase & { readonly type: "prepareFloors" })
+  | (ActionBase & { readonly type: "drawEvent"; readonly where: WhereRequest; readonly kinds?: readonly EventKind[]; readonly objectiveSlotId?: string; readonly characterId?: CharacterId; readonly topic?: string })
   | (ActionBase & { readonly type: "rerollEvent"; readonly eventId: string })
   | (ActionBase & { readonly type: "offerEvents"; readonly eventId: string })
   | (ActionBase & { readonly type: "pickEvent"; readonly index: number })

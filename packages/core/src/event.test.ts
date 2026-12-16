@@ -180,8 +180,8 @@ describe("random events (M2.5)", () => {
     expect(next.events).toMatchObject({ stocked: {}, log: [], pack: { id: "test" } });
   });
 
-  it("no auto-stock when it is off; only the GM draws", () => {
-    const s = run(createGameState("off"), { type: "setEventPack", by: gm, pack }, { type: "setEventOptions", by: gm, autoStock: false }, { type: "generateSector", by: gm, tables });
+  it("no auto-stock unless Pacing is at Lead (D24); only the GM draws", () => {
+    const s = run(createGameState("off"), { type: "setEventPack", by: gm, pack }, { type: "setAssist", by: gm, area: "pacing", pin: "help" }, { type: "generateSector", by: gm, tables });
     expect(s.events.stocked).toEqual({});
     expect(apply(s, { type: "drawEvent", by: { kind: "player", playerId: "p1" }, where: { at: "anywhere" } }).ok).toBe(false);
   });

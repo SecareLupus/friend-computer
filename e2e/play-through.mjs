@@ -374,6 +374,25 @@ try {
     await p3.page.waitForFunction(() => game.messages.contents.some((m) => m.content.includes("Subsector")), null, { timeout: 10000 });
     return await p2.page.evaluate(() => game.scenes.find((s) => s.active).name);
   });
+  // --- GM assist feed (M3 Phase A) ---------------------------------------------------------------
+  await step("the feed: the team's next floors are prepared as obligations; 'Looks good' clears one", async () => {
+    const obligations = popup.locator("#feed li.obligation");
+    await obligations.first().waitFor({ timeout: 10000 });
+    const before = await obligations.count();
+    const first = await obligations.first().locator("strong").innerText();
+    await obligations.first().locator("button", { hasText: "Looks good" }).click();
+    await popup.waitForFunction((n) => document.querySelectorAll("#feed li.obligation").length === n - 1, before, { timeout: 10000 });
+    return `${String(before)} prepared; confirmed "${first}"`;
+  });
+  await step("the feed: pinning Sector to Quiet stops preparing floors; state reports are all reachable", async () => {
+    await popup.locator("#feed details.dial summary").click();
+    await popup.locator("#feed select[aria-label='Sector assist']").selectOption("quiet");
+    await popup.waitForFunction(() => document.querySelector("#feed details.dial summary")?.textContent.includes("Sector Quiet"), null, { timeout: 10000 });
+    await popup.locator("#feed select[aria-label='Sector assist']").selectOption("");
+    const reports = await popup.locator("#feed .reports details li").allTextContents();
+    if (!reports.some((r) => r.includes("Moxie")) || !reports.some((r) => r.includes("NPCs made"))) throw new Error(`reports missing: ${reports.join(" | ")}`);
+    return `${String(reports.length)} reports; topline: ${(await popup.locator("#feed .topline li").allTextContents()).join(" | ") || "nothing urgent"}`;
+  });
   await step("full scale: a 3,000-citizen sector; Foundry gets one Scene with the first blocks in place", async () => {
     await popup.locator("#sector select[aria-label='Map size']").selectOption("full");
     await popup.locator("#sector input[aria-label='Citizens']").fill("3000");

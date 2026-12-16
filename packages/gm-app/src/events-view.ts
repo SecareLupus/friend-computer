@@ -141,8 +141,6 @@ export function eventsPanel(state: GameState, submit: (a: Action) => void): HTML
   });
   const chance = h("input", { type: "number", min: 0, max: 100, value: ev.deliveryChance, class: "num", "aria-label": "Delivery chance" });
   chance.addEventListener("change", () => submit({ type: "setEventOptions", by: GM, deliveryChance: Number(chance.value) }));
-  const auto = h("input", { type: "checkbox", checked: ev.autoStock, "aria-label": "Stock new floors" });
-  auto.addEventListener("change", () => submit({ type: "setEventOptions", by: GM, autoStock: auto.checked }));
 
   const sector = state.sector;
   const stocked = sector ? (ev.stocked[sector.current] ?? []) : [];
@@ -169,8 +167,8 @@ export function eventsPanel(state: GameState, submit: (a: Action) => void): HTML
       "div",
       { class: "actions" },
       h("label", { class: "inline" }, "Chance a random event delivers a pending objective ", chance, " %"),
-      h("label", { class: "inline" }, auto, " Stock new floors with events"),
-      sector ? h("button", { type: "button", onclick: () => submit({ type: "stockFloor", by: GM }) }, "Re-stock this floor") : "",
+      h("span", { class: "meta" }, "New floors are stocked while Pacing is at Lead."),
+      sector ? h("button", { type: "button", onclick: () => submit({ type: "stockFloor", by: GM }) }, stocked.length > 0 ? "Re-stock this floor" : "Stock this floor") : "",
     ),
     drawn ? h("ul", { class: "slots" }, eventCard(state, drawn, submit, false)) : h("p", { class: "meta" }, "Nothing drawn. Players see nothing until you run an event."),
     ev.options && ev.options.length > 0

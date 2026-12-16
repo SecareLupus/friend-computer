@@ -1,6 +1,7 @@
 import { floorRequestFor, generateFloor } from "./floor.js";
 import { MAX_POPULATION, MIN_POPULATION, planFullSector, planSector, validMapTables, type Floor, type Sector, type Subsector } from "./map.js";
 import { randomSectorCode } from "./random.js";
+import { nextStops } from "./assist.js";
 import { RngCursor } from "./rng.js";
 import type { GameState } from "./state.js";
 import type { Action, ContentEventBody } from "./types.js";
@@ -21,6 +22,21 @@ const withSub = (sector: Sector, sub: Subsector): Sector => ({ ...sector, subsec
 function rollFloor(rng: RngCursor, sector: Sector, sub: Subsector): Subsector {
   const fixed = sub.floor?.rooms.filter((r) => r.locked === true) ?? [];
   return { ...sub, floor: generateFloor(rng, floorRequestFor(sub, sector.roomTypes, fixed, sector.fullScale?.chunkSize)) };
+}
+
+/** Generate the floors of the team's next stops that have none yet (assist: Lead, or on request). */
+export function prepareNextFloors(state: GameState): GameState {
+  const sector = state.sector;
+  if (!sector) return state;
+  const rng = new RngCursor(state.rng);
+  let next = sector;
+  let changed = false;
+  for (const s of nextStops(sector)) {
+    if (s.floor) continue;
+    next = withSub(next, rollFloor(rng, next, s));
+    changed = true;
+  }
+  return changed ? { ...state, rng: rng.state, sector: next } : state;
 }
 
 /** Full scale: the chunk and its four neighbours, so the team can see past each crossing. */
