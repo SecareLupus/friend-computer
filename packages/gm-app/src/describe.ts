@@ -101,6 +101,8 @@ export function describeEvent(e: GameEvent, characterName: (id: string) => strin
       return e.change === "updated" && e.reason ? `${e.name}: ${e.reason}` : `Character ${e.name} ${e.change}${e.reason ? ` (${e.reason})` : ""}`;
     case "missionUpdated":
       return `Mission: ${e.change}`;
+    case "oracleAnswered":
+      return `Oracle: ${e.entry.question || "(no question)"} — ${e.entry.answer}`;
     case "assistUpdated":
       return `Assist: ${e.change}`;
     case "eventsUpdated":

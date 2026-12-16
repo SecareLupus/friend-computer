@@ -299,7 +299,7 @@ describe("mutant powers and favours (pp. 31, 42)", () => {
   });
 });
 
-describe("migration v2 → v8", () => {
+describe("migration v2 → v9", () => {
   it("adds Phase C state and new roll fields", () => {
     const v2 = { ...createGameState("m"), schemaVersion: 2, rolls: [{ id: 1 }] } as Record<string, unknown>;
     delete v2.accusations;
@@ -307,7 +307,7 @@ describe("migration v2 → v8", () => {
     delete v2.favours;
     delete v2.nextRequestId;
     delete v2.run;
-    expect(migrateState(v2)).toMatchObject({ schemaVersion: 8, npcs: [], history: [], events: { stocked: {} }, assist: { touched: [] }, run: { number: 1, phase: "alert" }, accusations: [], favours: [], powerUses: [], nextRequestId: 1, rolls: [{ id: 1, effect: "none", bump: 0, armourAuto: false }] });
+    expect(migrateState(v2)).toMatchObject({ schemaVersion: 9, oracle: [], npcs: [], history: [], events: { stocked: {}, queued: [] }, assist: { touched: [] }, run: { number: 1, phase: "alert" }, accusations: [], favours: [], powerUses: [], nextRequestId: 1, rolls: [{ id: 1, effect: "none", bump: 0, armourAuto: false }] });
   });
 });
 

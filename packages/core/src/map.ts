@@ -44,6 +44,8 @@ export interface RoomType {
   readonly link?: LinkKind;
   /** Full scale: one room per this many citizens (of these clearances, or everyone). */
   readonly serves?: { readonly citizens: number; readonly clearances?: readonly Clearance[] };
+  /** What the room has, for events that need it (vats, machinery, cameras…; D24). */
+  readonly features?: readonly string[];
 }
 
 /** Share of a sector's citizens at each clearance (pp. 63–64; Red–Yellow split is ours). */

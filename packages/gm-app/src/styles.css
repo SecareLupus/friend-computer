@@ -95,3 +95,6 @@ li.event.ran { opacity: 0.6; }
 .feed td.level.lead { color: #c0392b; } .feed td.level.help { color: #d68910; } .feed td.level.quiet { color: #777; }
 ul.hints { list-style: none; padding: 0.3rem 0.5rem; margin: 0 0 0.5rem; border-left: 3px solid #d68910; background: rgba(214, 137, 16, 0.08); }
 .floor-host.small svg { max-height: 14rem; }
+table.summary tr.suggested td { font-weight: 600; }
+.consequences details { margin: 0.4rem 0; }
+ul.queued { border-left: 3px solid #c0392b; padding-left: 0.5rem; }

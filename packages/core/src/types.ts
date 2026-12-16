@@ -7,6 +7,7 @@ import type { MapTables } from "./map.js";
 import type { NpcField, NpcTables, Npc } from "./npc.js";
 import type { EventKind, EventPack, WhereRequest } from "./event.js";
 import type { Area, AssistTimes, Level } from "./assist.js";
+import type { Likelihood, OracleEntry } from "./oracle.js";
 import type { FailPenalty, ObjectiveScore, RunSummary } from "./debrief.js";
 import type { MissionBriefing, MissionPack, SectionAudience } from "./mission.js";
 import type { Accusation, Correction, FavourRequest, PowerUse } from "./consequences.js";
@@ -104,6 +105,10 @@ export type ContentEvent = EventBase &
       }
     | {
         /** The mission's phase and options (D22). */
+        readonly type: "oracleAnswered";
+        readonly entry: OracleEntry;
+      }
+    | {
         readonly type: "assistUpdated";
         readonly change: string;
       }
@@ -352,6 +357,7 @@ export type Action =
   | (ActionBase & { readonly type: "setAssistTimes"; readonly times: Partial<AssistTimes> })
   | (ActionBase & { readonly type: "reviewFloor"; readonly subsectorId: string })
   | (ActionBase & { readonly type: "prepareFloors" })
+  | (ActionBase & { readonly type: "askOracle"; readonly question: string; readonly likelihood: Likelihood })
   | (ActionBase & { readonly type: "drawEvent"; readonly where: WhereRequest; readonly kinds?: readonly EventKind[]; readonly objectiveSlotId?: string; readonly characterId?: CharacterId; readonly topic?: string })
   | (ActionBase & { readonly type: "rerollEvent"; readonly eventId: string })
   | (ActionBase & { readonly type: "offerEvents"; readonly eventId: string })

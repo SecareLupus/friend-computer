@@ -241,6 +241,58 @@ that draws a filtered event from the same tables (extends D23):
    suggestions; the oracle. Content: consequence and correction tables, and
    `computer_attention` events.
 
+**Phase B done.** As built:
+- **Event format v2:** each event now carries three new properties. The old
+  `delivery: true` still works and means topic `delivery`.
+  - `topics`: what triggers can draw it.
+  - `random`: whether it can turn up in an ordinary draw. By default yes without topics,
+    no with.
+  - `features`: room features it needs. Room types gain features (vats, machinery,
+    water, cameras, crowd, bots, records, clones), so a feature event fits any room that
+    has them.
+- **Topic draws:** a topic draw takes events with that topic that fit the place, then
+  anywhere ones, then any. `drawEvent` gained `topic`.
+- **Triggers** (engine, after every action):
+  - The Computer's die on a roll queues `computer_attention`.
+  - A Troubleshooter reaching 4 or more flags queues `intsec_heat`.
+  - A new clone queues `decant`.
+  - `endCombat` queues `aftermath`.
+
+  A trigger fires only while its area (Rulings for the Computer, Pacing for the rest) is
+  at Lead or Help, never twice for the same trigger and Troubleshooter, with at most 20
+  queued. Queued events stay until they are run, discarded or moot, as resolved above.
+  They can be re-rolled within their topic.
+- **Where queued events show:** at Lead, in the feed's Obligations with their moot point;
+  at Help, at the top of their panel (rolls or events).
+- **At Quiet,** a roll with the Computer's die shows "Suggest The Computer's correction".
+- **Running private events:** a private event about a GM-controlled Troubleshooter runs
+  without posting anything; it used to refuse.
+- **Rulings:**
+  - **Difficulty:** the book's ladder (p27) beside the Difficulty field, plus "Suggest",
+    which gives about even odds for the chosen Troubleshooter's Stat + Skill. That's
+    roughly a third of the dice, as a plain number the GM can change (no hidden picks,
+    D24).
+  - **Consequences:** each failed roll seen shows the 13-row table and the number of
+    missing successes. Rows with an effect apply in one click (wound, flag, XP fine, Moxie,
+    warning, prescription); the rest are to narrate. At Lead or Help a suggested set, as
+    many rows as missing successes, is starred; it is deterministic per roll.
+  - **Oracle:** likelihood (almost certain 90% … remote 10%) and d100, giving Yes or No,
+    with "and…" in the outer fifth of each side and "but…" in the inner tenth. GM-only,
+    last 20 kept. State v9.
+- **Content (AI draft):**
+  - 8 feature events.
+  - 6 `computer_attention`, 3 `intsec_heat`, 3 `decant` and 3 `aftermath` events.
+  - The 6 deliveries moved to topics.
+  - The consequence table.
+- **Stress:** 6,000 draws, 0 errors. Topic events never turned up in random draws. The
+  kind mix came out 30/25/15/16/14 and hallway share 49%.
+- **Play-through:**
+  - The GM-controlled Troubleshooter reaches Most Wanted and an IntSec event is queued.
+  - A hopeless roll: "Suggest" gives DIFF 1 for that NODE; the Computer's die queues a
+    correction; the consequence table appears and an XP fine applies; running the
+    correction posts to players.
+  - The oracle answers the GM only.
+
 ### Phase C — beats
 5. Beat outline: generation from the mission, editing, prepared content, "Advance beat",
    session clock. The feed follows beats (next beat = obligation).

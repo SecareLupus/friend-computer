@@ -123,6 +123,7 @@ export function chatDataFor(
       return card(`<div class="fc-card"><strong>New objective${event.characterId !== undefined ? ` for ${escapeHtml(characterName(event.characterId))}` : " for the team"}</strong><span>${escapeHtml(event.text)}</span></div>`);
     case "eventRan":
       return card(`<div class="fc-card fc-event"><strong>${escapeHtml(event.title)}</strong><span>${escapeHtml(event.text).replace(/\n/g, "<br>")}</span></div>`);
+    case "oracleAnswered":
     case "assistUpdated":
     case "eventsUpdated":
     case "missionUpdated":

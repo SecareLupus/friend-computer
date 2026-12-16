@@ -6,6 +6,7 @@ import type { Mission, MissionPack } from "./mission.js";
 import type { Npc } from "./npc.js";
 import { FIRST_EVENTS, type EventsState } from "./event.js";
 import { FIRST_ASSIST, type AssistState } from "./assist.js";
+import type { OracleEntry } from "./oracle.js";
 import type { DebriefState, RunSummary } from "./debrief.js";
 import { FIRST_RUN, type RunState } from "./run.js";
 import type { Accusation, FavourRequest, PowerUse } from "./consequences.js";
@@ -13,7 +14,7 @@ import type { RollSession } from "./roll.js";
 import { seedRng, type RngState } from "./rng.js";
 import type { ContentEventType, Draft, DraftId, EventId } from "./types.js";
 
-export const SCHEMA_VERSION = 8;
+export const SCHEMA_VERSION = 9;
 
 /** All engine state. Plain data: JSON-serialisable, never mutated in place. */
 export interface GameState {
@@ -47,6 +48,8 @@ export interface GameState {
   readonly events: EventsState;
   /** GM assist levels and the console's obligations (M3, D24). */
   readonly assist: AssistState;
+  /** The GM's oracle questions, newest last (GM-only). */
+  readonly oracle: readonly OracleEntry[];
   /** The fight in progress, if any (p32). */
   readonly combat?: CombatState;
   /** Open accusations, waiting for the GM (pp. 45–46). */
@@ -85,6 +88,7 @@ export function createGameState(seed: string): GameState {
     history: [],
     events: FIRST_EVENTS,
     assist: FIRST_ASSIST,
+    oracle: [],
   };
 }
 
@@ -141,5 +145,7 @@ export function migrateState(raw: unknown): GameState | string {
     void _a;
     s = { ...s, schemaVersion: 8, events, assist: FIRST_ASSIST };
   }
+  // v8 → v9 (M3 Phase B): queued trigger events, the oracle.
+  if (s.schemaVersion === 8) s = { ...s, schemaVersion: 9, events: { queued: [], ...(s.events as Record<string, unknown>) }, oracle: [] };
   return s as unknown as GameState;
 }
