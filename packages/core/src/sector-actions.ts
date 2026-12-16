@@ -19,6 +19,9 @@ export interface SectorStep {
 
 const withSub = (sector: Sector, sub: Subsector): Sector => ({ ...sector, subsectors: sector.subsectors.map((s) => (s.id === sub.id ? sub : s)) });
 
+/** Lay out a subsector's floor again from its room list, keeping locked rooms. */
+export const relayFloor = (rng: RngCursor, sector: Sector, sub: Subsector): Subsector => rollFloor(rng, sector, sub);
+
 function rollFloor(rng: RngCursor, sector: Sector, sub: Subsector): Subsector {
   const fixed = sub.floor?.rooms.filter((r) => r.locked === true) ?? [];
   return { ...sub, floor: generateFloor(rng, floorRequestFor(sub, sector.roomTypes, fixed, sector.fullScale?.chunkSize)) };

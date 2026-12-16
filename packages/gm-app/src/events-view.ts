@@ -126,6 +126,42 @@ export function eventCard(state: GameState, card: EventCard, submit: (a: Action)
   );
 }
 
+/** Write an event by hand (D24): placed in a room or hallway on the team's floor, or unplaced. */
+function writeForm(state: GameState, submit: (a: Action) => void): HTMLElement {
+  const sector = state.sector;
+  const floor = sector?.subsectors.find((s) => s.id === sector.current)?.floor;
+  const name = (id: string) => floor?.rooms.find((r) => r.id === id)?.name ?? id;
+  const places: [string, string][] = [
+    ["", "Unplaced: run it whenever"],
+    ...(floor?.rooms ?? []).filter((r) => !r.secret).map((r): [string, string] => [`room:${r.id}`, `In the ${r.name}`]),
+    ...(floor?.hallways ?? []).filter((x) => !x.secret).map((x): [string, string] => [`hall:${x.id}`, `${x.kind} hallway, ${name(x.from)} – ${name(x.to)}`]),
+  ];
+  const title = h("input", { type: "text", required: true, placeholder: "Title", "aria-label": "New event title" });
+  const kind = h("select", { "aria-label": "New event kind" }, ...options(EVENT_KINDS.map((k): [string, string] => [k, EVENT_KIND_LABELS[k]]), "obstacle"));
+  const place = h("select", { "aria-label": "New event place" }, ...options(places));
+  const gm = h("textarea", { rows: 3, required: true, placeholder: "What happens (for you)", "aria-label": "New event GM text" });
+  const players = h("textarea", { rows: 2, placeholder: "What players are told when you run it (optional)", "aria-label": "New event players' line" });
+  const owned = Object.values(state.characters).filter((c) => c.owner !== undefined);
+  const to = h("select", { "aria-label": "New event: send to" }, ...options([["", "Everyone"], ...owned.map((c): [string, string] => [c.id, `Only ${c.name}'s player`])]));
+  const form = h("form", { class: "write-event" }, h("div", { class: "actions" }, title, kind, place, h("label", { class: "inline" }, "Players' line ", to)), gm, players, h("div", { class: "actions" }, h("button", { type: "submit" }, "Add event")));
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const [at, id] = place.value.split(":");
+    submit({
+      type: "writeEvent",
+      by: GM,
+      title: title.value,
+      kind: kind.value as EventKind,
+      gm: gm.value,
+      players: players.value,
+      ...(to.value !== "" && { characterId: to.value, private: true }),
+      ...((at === "room" || at === "hall") && id !== undefined && { where: { at, id } }),
+    });
+    form.reset();
+  });
+  return h("details", { class: "add" }, h("summary", {}, "Write an event by hand"), form);
+}
+
 export function eventsPanel(state: GameState, submit: (a: Action) => void): HTMLElement {
   const ev = state.events;
   if (!ev.pack && !ui.packSent) {
@@ -145,6 +181,7 @@ export function eventsPanel(state: GameState, submit: (a: Action) => void): HTML
   const sector = state.sector;
   const stocked = sector ? (ev.stocked[sector.current] ?? []) : [];
   const drawn = ev.drawn;
+  const unplaced = ev.queued.filter((e) => e.trigger === undefined);
   return h(
     "div",
     {},
@@ -188,6 +225,8 @@ export function eventsPanel(state: GameState, submit: (a: Action) => void): HTML
           h("ul", { class: "slots" }, ...stocked.map((e) => eventCard(state, e, submit, true))),
         )
       : "",
+    writeForm(state, submit),
+    unplaced.length > 0 ? h("div", {}, h("h3", {}, `Your unplaced events (${String(unplaced.length)})`), h("ul", { class: "slots" }, ...unplaced.map((e) => eventCard(state, e, submit, true)))) : "",
     ev.log.length > 0
       ? h("details", {}, h("summary", {}, `Run this mission (${String(ev.log.length)})`), h("ol", {}, ...ev.log.map((e) => h("li", {}, `${e.title} — ${e.where.label}`))))
       : "",

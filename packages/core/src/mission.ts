@@ -1,5 +1,5 @@
 import type { Character, CharacterId } from "./character.js";
-import { Expander, validGrammar, type ExpandTrace, type Grammar } from "./grammar.js";
+import { Expander, referencedRules, validGrammar, type ExpandTrace, type Grammar } from "./grammar.js";
 import type { Sector } from "./map.js";
 import type { Beat } from "./beats.js";
 import { RngCursor } from "./rng.js";
@@ -308,11 +308,64 @@ export function briefingOf(mission: Mission, characters: Readonly<Record<Charact
   };
 }
 
+/** A pack template for a hand-written slot: a section of the same title, or an objective spec of the same kind. */
+export function suggestExpr(pack: MissionPack, slot: MissionSlot, characters: Readonly<Record<CharacterId, Character>>): string | undefined {
+  const norm = (t: string) => t.toLowerCase().replace(/:.*$/, "").trim();
+  if (slot.kind === "section") {
+    // Same title; else a shared word (objective/goal/task count as "briefing"); else any section for the same audience but the name.
+    const words = (t: string) => new Set(norm(t).split(/\W+/).map((w) => (/^(objective|goal|task|orders?)s?$/.test(w) ? "briefing" : w)).filter((w) => w.length > 2));
+    const mine = words(slot.title);
+    const same = pack.sections.find((s) => norm(s.title) === norm(slot.title)) ?? pack.sections.find((s) => [...words(s.title)].some((w) => mine.has(w)));
+    return (same ?? pack.sections.find((s) => s.audience === slot.audience && !/name|title/i.test(s.title)))?.expr;
+  }
+  if (slot.kind === "hook") return undefined;
+  const c = slot.characterId !== undefined ? characters[slot.characterId] : undefined;
+  const keys = c ? characterFacts(c).keys : {};
+  const specs = (pack.objectives ?? []).filter((s) => s.visibility === slot.visibility && (s.scope === "each") === (c !== undefined));
+  const ordered = [...specs.filter((s) => norm(s.title) === norm(slot.title)), ...specs];
+  for (const spec of ordered) {
+    const expr = objectiveExpr(pack, spec, keys);
+    if (expr !== undefined) return expr;
+  }
+  return undefined;
+}
+
+/** A blank mission to write by hand (D24): just its name. */
+export function blankMission(title: string, pack: MissionPack | undefined, memo: Readonly<Record<string, string>> = {}): Mission {
+  const name = title.trim() === "" ? "Untitled mission" : title.trim();
+  return {
+    packId: pack?.id ?? "hand",
+    packName: name,
+    excludeAi: false,
+    memo,
+    slots: [{ id: "x0", kind: "section", title: "Mission name", expr: "", audience: "players", value: name, locked: false, ai: false, memoKeys: [] }],
+    addedRooms: [],
+    roomNames: {},
+    issued: false,
+  };
+}
+
 // --- actions ----------------------------------------------------------------------------------------
 
 type MissionAction = Extract<
   Action,
-  { type: "deliverObjective" | "setMissionPack" | "generateMission" | "rerollMissionSlot" | "offerMissionOptions" | "pickMissionOption" | "editMissionSlot" | "rerollMission" | "issueMission" | "clearMission" }
+  {
+    type:
+      | "deliverObjective"
+      | "setMissionPack"
+      | "generateMission"
+      | "rerollMissionSlot"
+      | "offerMissionOptions"
+      | "pickMissionOption"
+      | "editMissionSlot"
+      | "rerollMission"
+      | "issueMission"
+      | "clearMission"
+      | "newMission"
+      | "addMissionSlot"
+      | "removeMissionSlot"
+      | "moveMissionSlot";
+  }
 >;
 
 export interface MissionStep {
@@ -347,6 +400,14 @@ export function applyMissionAction(state: GameState, action: MissionAction): Mis
     const rng = new RngCursor(state.rng);
     const { mission, sector } = generateMission(rng, pack, action, Object.values(state.characters), state.sector);
     return updated({ ...state, rng: rng.state, mission, ...(sector !== undefined && { sector }) }, "generated");
+  }
+  if (action.type === "newMission") {
+    if (typeof action.title !== "string" || action.title.length > 200) return "title too long";
+    if (action.names !== undefined && (!Array.isArray(action.names) || action.names.length > 1000)) return "bad names";
+    // The patron, target and sector names Suggest may need later (same inputs as a generated mission).
+    const rng = new RngCursor(state.rng);
+    const memo = randomInputs(rng, action.names ?? [], state.sector, pack?.grammar ?? {});
+    return updated({ ...state, rng: rng.state, mission: blankMission(action.title, pack, memo) }, "generated");
   }
   const mission = state.mission;
   if (!mission) return "no mission";
@@ -406,6 +467,60 @@ export function applyMissionAction(state: GameState, action: MissionAction): Mis
     return { state: { ...state, characters, mission: { ...mission, slots } }, content };
   }
   const setSlot = (m: Mission, id: string, f: (s: MissionSlot) => MissionSlot): Mission => ({ ...m, slots: m.slots.map((s) => (s.id === id ? f(s) : s)) });
+  if (action.type === "addMissionSlot") {
+    if (mission.slots.length >= MAX_SLOTS - 1) return `at most ${String(MAX_SLOTS)} slots`;
+    if (action.kind !== "section" && action.kind !== "objective") return "a slot is a section or an objective";
+    for (const t of [action.title, action.value ?? "", action.bait ?? ""]) if (typeof t !== "string" || t.length > 5000) return "text too long";
+    if (action.title.trim() === "") return "a slot needs a title";
+    if (action.characterId !== undefined && !state.characters[action.characterId]) return `no character ${action.characterId}`;
+    const free = (prefix: string) => {
+      let n = 1;
+      while (mission.slots.some((s) => s.id === `${prefix}${String(n)}`)) n++;
+      return `${prefix}${String(n)}`;
+    };
+    const base = { expr: "", value: action.value ?? "", locked: false, ai: false, memoKeys: [] as string[], title: action.title.trim() };
+    const c = action.characterId !== undefined ? state.characters[action.characterId] : undefined;
+    const inputs = c ? characterFacts(c).inputs : undefined;
+    const added: MissionSlot[] = [];
+    if (action.kind === "section") {
+      added.push({ ...base, id: free("x"), kind: "section", audience: action.audience ?? "players" });
+    } else {
+      const visibility = action.visibility ?? "public";
+      const delivery = action.delivery ?? "briefing";
+      if (mission.issued && delivery === "briefing") return "the briefing is over: add it as found in play";
+      const id = free("x");
+      added.push({
+        ...base,
+        id,
+        kind: "objective",
+        audience: visibility === "public" ? "players" : "gm",
+        visibility,
+        delivery,
+        delivered: false,
+        ...(c && { characterId: c.id }),
+        ...(inputs && { inputs }),
+      });
+      if (action.bait !== undefined && action.bait.trim() !== "") {
+        if (!c || delivery !== "later") return "a bait note needs a Troubleshooter and an objective found in play";
+        added.push({ ...base, id: `${id}h`, kind: "hook", title: `Bait: ${c.name}`, value: action.bait.trim(), audience: "gm", visibility: "secret", characterId: c.id, objectiveId: id, ...(inputs && { inputs }) });
+      }
+    }
+    return updated({ ...state, mission: { ...mission, slots: [...mission.slots, ...added] } }, "slot added");
+  }
+  if (action.type === "removeMissionSlot") {
+    if (!mission.slots.some((s) => s.id === action.slotId)) return `no slot ${action.slotId}`;
+    // An objective's bait note goes with it.
+    const slots = mission.slots.filter((s) => s.id !== action.slotId && s.objectiveId !== action.slotId);
+    return updated({ ...state, mission: { ...mission, slots } }, "slot removed");
+  }
+  if (action.type === "moveMissionSlot") {
+    const i = mission.slots.findIndex((s) => s.id === action.slotId);
+    const j = i + (action.delta < 0 ? -1 : 1);
+    if (i < 0 || j < 0 || j >= mission.slots.length) return "can't move it there";
+    const slots = [...mission.slots];
+    [slots[i], slots[j]] = [slots[j] as MissionSlot, slots[i] as MissionSlot];
+    return updated({ ...state, mission: { ...mission, slots } }, "slot moved");
+  }
   if (action.type === "rerollMission") {
     if (!pack || pack.id !== mission.packId) return "the mission's pack is no longer loaded";
     // Keep only what locked slots drew on (and the main NPCs); everything else is drawn again.
@@ -430,13 +545,21 @@ export function applyMissionAction(state: GameState, action: MissionAction): Mis
     const next: Mission = { ...mission, memo, slots, addedRooms: [...mission.addedRooms, ...ctx.added] };
     return updated({ ...state, rng: rng.state, mission: next, ...(ctx.sector !== undefined && { sector: ctx.sector }) }, "rerolled");
   }
-  const slot = mission.slots.find((s) => s.id === action.slotId);
-  if (!slot) return `no slot ${action.slotId}`;
+  const found = mission.slots.find((s) => s.id === action.slotId);
+  if (!found) return `no slot ${action.slotId}`;
+  let slot: MissionSlot = found;
   switch (action.type) {
     case "rerollMissionSlot":
     case "offerMissionOptions": {
-      if (!pack || pack.id !== mission.packId) return "the mission's pack is no longer loaded";
+      if (!pack) return "load a mission pack to get suggestions";
       if (slot.locked) return "that slot is locked";
+      // A hand-written slot borrows a template from the loaded pack (Suggest, D24).
+      const expr = slot.expr !== "" ? slot.expr : suggestExpr(pack, slot, state.characters);
+      if (expr === undefined) return "nothing in the pack fits this slot";
+      if (!referencedRules(expr).every((r) => r.startsWith("place") || r.startsWith("my_") || Object.prototype.hasOwnProperty.call(pack.grammar, r) || Object.prototype.hasOwnProperty.call(mission.memo, r))) {
+        return "this slot's template isn't in the loaded pack";
+      }
+      if (expr !== slot.expr) slot = { ...slot, expr };
       const rng = new RngCursor(state.rng);
       const ctx: PlaceContext = { sector: state.sector, roomNames: mission.roomNames, added: [], rng };
       let memo = mission.memo;
@@ -450,11 +573,11 @@ export function applyMissionAction(state: GameState, action: MissionAction): Mis
       let next: Mission;
       if (action.type === "rerollMissionSlot") {
         const r = draw([slot.value, ...siblings]);
-        next = setSlot(mission, slot.id, (x) => ({ ...withoutOptions(x), value: r.value, ai: r.trace.ai, memoKeys: [...r.trace.memoKeys] }));
+        next = setSlot(mission, slot.id, (x) => ({ ...withoutOptions(x), expr, value: r.value, ai: r.trace.ai, memoKeys: [...r.trace.memoKeys] }));
       } else {
         const options: string[] = [];
         for (let i = 0; i < 3; i++) options.push(draw([slot.value, ...siblings, ...options]).value);
-        next = setSlot(mission, slot.id, (x) => ({ ...x, options }));
+        next = setSlot(mission, slot.id, (x) => ({ ...x, expr, options }));
       }
       next = { ...next, memo, addedRooms: [...mission.addedRooms, ...ctx.added] };
       return updated({ ...state, rng: rng.state, mission: next, ...(ctx.sector !== undefined && { sector: ctx.sector }) }, "slot");
@@ -474,6 +597,9 @@ export function applyMissionAction(state: GameState, action: MissionAction): Mis
             ...(action.value !== undefined && { value: action.value }),
             ...(action.locked !== undefined && { locked: action.locked }),
             ...(action.audience !== undefined && slot.kind === "section" && { audience: action.audience }),
+            ...(action.title !== undefined && action.title.trim() !== "" && action.title.length <= 200 && { title: action.title.trim() }),
+            ...(action.visibility !== undefined && slot.kind === "objective" && { visibility: action.visibility, audience: action.visibility === "public" ? ("players" as const) : ("gm" as const) }),
+            ...(action.delivery !== undefined && slot.kind === "objective" && slot.delivered !== true && { delivery: action.delivery }),
           })),
         },
         "slot",

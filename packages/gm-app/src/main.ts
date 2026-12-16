@@ -166,7 +166,7 @@ function renderPlay(s: GameState): void {
   $("#oracle").replaceChildren(oraclePanel(s, (a) => void submit(a)));
   $("#beats").replaceChildren(beatsPanel(s, (a) => void submit(a), clock));
   $("#run").replaceChildren(hintsFor(feed, "team"), runPanel(s, users, (a) => void submit(a), showError));
-  $("#sector").replaceChildren(hintsFor(feed, "sector"), sectorPanel(s, (a) => void submit(a)));
+  $("#sector").replaceChildren(hintsFor(feed, "sector"), sectorPanel(s, (a) => void submit(a), render));
   $("#mission").replaceChildren(hintsFor(feed, "mission"), missionPanel(s, submit, showError));
   $("#events").replaceChildren(hintsFor(feed, "pacing"), queuedHere("pacing"), eventsPanel(s, (a) => void submit(a)));
   $("#npcs").replaceChildren(hintsFor(feed, "people"), npcPanel(s, (a) => void submit(a)));

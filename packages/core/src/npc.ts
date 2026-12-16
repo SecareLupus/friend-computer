@@ -135,7 +135,7 @@ export function generateNpc(rng: RngCursor, tables: NpcTables, id: string, kind:
 
 // --- actions ----------------------------------------------------------------------------------------
 
-type NpcAction = Extract<Action, { type: "generateNpc" | "rerollNpcField" | "editNpc" | "deleteNpc" }>;
+type NpcAction = Extract<Action, { type: "generateNpc" | "rerollNpcField" | "editNpc" | "deleteNpc" | "createNpc" }>;
 
 export function applyNpcAction(state: GameState, action: NpcAction): { state: GameState; content: readonly ContentEventBody[] } | string {
   if (action.by.kind !== "gm") return "only the GM makes NPCs";
@@ -179,6 +179,30 @@ export function applyNpcAction(state: GameState, action: NpcAction): { state: Ga
       if (p.gear !== undefined && (!Array.isArray(p.gear) || p.gear.length > 30 || !p.gear.every((g) => typeof g === "string" && g.length <= 100))) return "bad gear";
       if (p.name !== undefined && p.name.trim() === "") return "an NPC needs a name";
       return done({ ...state, npcs: put({ ...npc, ...p }) }, "edited", npc.id);
+    }
+    case "createNpc": {
+      // A blank NPC to fill in by hand, with Suggest per field (D24).
+      if (action.kind !== "somebody" && action.kind !== "nobody") return "kind must be somebody or nobody";
+      if (state.npcs.length >= MAX_NPCS) return `at most ${String(MAX_NPCS)} NPCs; delete some first`;
+      if (typeof action.name !== "string" || action.name.trim() === "" || action.name.length > 80) return "an NPC needs a name";
+      if (action.role !== undefined && (typeof action.role !== "string" || action.role.length > MAX_TEXT)) return "role too long";
+      if (action.clearance !== undefined && !CLEARANCES.includes(action.clearance)) return "unknown clearance";
+      const id = `n${String(state.nextNpcId)}`;
+      const bot = action.bot === true;
+      const npc: Npc = {
+        id,
+        kind: action.kind,
+        name: action.name.trim(),
+        role: action.role?.trim() ?? "",
+        roleId: "hand",
+        clearance: action.clearance ?? "red",
+        bot,
+        quirk: "",
+        look: "",
+        plan: "",
+        ...(action.kind === "somebody" && { quote: "", gear: [], ...(!bot && { society: "", power: "" }) }),
+      };
+      return done({ ...state, npcs: [...state.npcs, npc], nextNpcId: state.nextNpcId + 1 }, "generated", id);
     }
     case "deleteNpc": {
       if (!state.npcs.some((n) => n.id === action.npcId)) return `no NPC ${action.npcId}`;
