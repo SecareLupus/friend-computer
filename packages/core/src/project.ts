@@ -35,6 +35,8 @@ export interface PlayerView {
   readonly favours: readonly FavourRequest[];
   /** The issued mission's players' sections (D10). */
   readonly briefing?: MissionBriefing;
+  /** Debriefing: whether voting is open, this player's vote, and whether UP can be spent. */
+  readonly debrief?: { readonly voting: boolean; readonly myVote?: CharacterId; readonly finished: boolean; readonly upgrades: boolean };
 }
 
 /** What a VTT's GM client needs to keep its mirror current. */
@@ -125,6 +127,14 @@ export function projectForPlayer(state: GameState, playerId: PlayerId): PlayerVi
     powerUses: state.powerUses.filter((u) => ownedIds.has(u.characterId)),
     favours: state.favours.filter((f) => ownedIds.has(f.characterId)),
     ...(state.mission?.issued === true && { briefing: briefingOf(state.mission, state.characters) }),
+    ...(state.run.phase === "debriefing" && {
+      debrief: {
+        voting: state.debrief?.finished !== true,
+        ...(state.debrief?.votes[playerId] !== undefined && { myVote: state.debrief.votes[playerId] }),
+        finished: state.debrief?.finished === true,
+        upgrades: state.run.upgrades,
+      },
+    }),
   };
 }
 

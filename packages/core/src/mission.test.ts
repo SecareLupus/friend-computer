@@ -126,6 +126,10 @@ describe("missions (D10)", () => {
     expect(apply(d.state, { type: "deliverObjective", by: gm, slotId: "o2:c1" }).ok).toBe(false);
   });
 
+  it("the same seed and choices give the same mission", () => {
+    expect(setup().mission).toEqual(setup().mission);
+  });
+
   it("only the GM writes missions; packs are validated", () => {
     expect(apply(setup(), { type: "issueMission", by: { kind: "player", playerId: "p1" } }).ok).toBe(false);
     expect(apply(createGameState("x"), { type: "setMissionPack", by: gm, pack: { ...pack, grammar: { "bad name": [] } } }).ok).toBe(false);

@@ -7,6 +7,8 @@ import { RngCursor } from "./rng.js";
 import { applyRunAction } from "./run.js";
 import { applySectorAction } from "./sector-actions.js";
 import { applyMissionAction } from "./mission.js";
+import { applyNpcAction } from "./npc.js";
+import { applyDebriefAction } from "./debrief.js";
 import { applyConsequence, applyRollEffect, type CharacterLog } from "./consequences.js";
 import { rollNodeDice } from "./node.js";
 import { applyRollAction, redactRoll } from "./roll.js";
@@ -167,6 +169,24 @@ export function apply(state: GameState, action: Action): ApplyResult {
       if (typeof step === "string") return fail(step);
       return emit(step.state, step.content, []);
     }
+    case "generateNpc":
+    case "rerollNpcField":
+    case "editNpc":
+    case "deleteNpc": {
+      const step = applyNpcAction(state, action);
+      if (typeof step === "string") return fail(step);
+      return emit(step.state, step.content, []);
+    }
+    case "scoreDebrief":
+    case "castVote":
+    case "finishDebrief":
+    case "reopenDebrief":
+    case "spendUpgrade": {
+      const step = applyDebriefAction(state, action);
+      if (typeof step === "string") return fail(step);
+      return emit(step.state, step.content, step.log);
+    }
+    case "setMetaOptions":
     case "setRunPhase":
     case "setClonesPerMission":
     case "startNextRun":

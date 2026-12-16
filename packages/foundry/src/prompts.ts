@@ -8,6 +8,7 @@ import {
   SKILLS,
   STAT_LABELS,
   STATS,
+  UP_COST,
   type PlayerView,
   type PublicCharacter,
   type RollView,
@@ -64,7 +65,12 @@ export function promptsFor(view: PlayerView): Prompt[] {
 
 /** Something in the view waits on this player (a roll step or a priced favour). */
 export function needsPlayer(view: PlayerView): boolean {
-  return promptsFor(view).some((p) => p.kind !== "wait") || view.favours.some((f) => f.phase === "priced") || creationNeedsMe(view);
+  return (
+    promptsFor(view).some((p) => p.kind !== "wait") ||
+    view.favours.some((f) => f.phase === "priced") ||
+    creationNeedsMe(view) ||
+    (view.debrief?.voting === true && view.debrief.myVote === undefined && view.characters.some((c) => c.owner === view.playerId))
+  );
 }
 
 /** Creation is running and this player has something to do: a pick, or their seat is incomplete. */
@@ -211,6 +217,30 @@ export function extrasHtml(view: PlayerView, feed: readonly string[]): string {
       <label>From <select name="source"><option value="serviceGroup">Service group</option><option value="secretSociety">Secret society</option></select></label>
       <label>Request <input type="text" name="request" maxlength="300"></label>
       <button type="button" data-action="fcFavour">Ask</button></div></details>`);
+  }
+
+  const debrief = view.debrief;
+  if (debrief && mine.length > 0) {
+    if (debrief.voting) {
+      const others = view.characters.filter((c) => c.owner !== view.playerId).map((c) => [c.id, fullName(c)] as const);
+      const voted = debrief.myVote !== undefined ? `<p>You voted for ${escapeHtml(nameOf(debrief.myVote))}. You can change your vote until the GM closes it.</p>` : "";
+      parts.push(`<section class="fc-prompt fc-form fc-vote"><header><strong>Troubleshooter of the Weekcycle</strong></header>
+        <p>Vote for the Troubleshooter (not yourself) who did most to reach the objective. Bribery is encouraged.</p>${voted}
+        <div class="fc-row"><select name="vote">${opts(others, debrief.myVote ?? others[0]?.[0] ?? "")}</select>
+        <button type="button" data-action="fcVote">Vote</button></div></section>`);
+    }
+    if (debrief.finished && debrief.upgrades) {
+      const buys = [
+        ["clone", `Extra clone (${String(UP_COST.clone)} UP)`] as const,
+        ...STATS.map((s) => [`stat:${s}`, `${STAT_LABELS[s]} +1 (${String(UP_COST.stat)} UP)`] as const),
+        ...SKILLS.map((s) => [`skill:${s}`, `${SKILL_LABELS[s]} +1 (${String(UP_COST.skill)} UP)`] as const),
+      ];
+      for (const c of mine.filter((x) => (x.upgradePoints ?? 0) > 0)) {
+        parts.push(`<section class="fc-prompt fc-form fc-upgrade" data-character="${escapeHtml(c.id)}"><header><strong>${escapeHtml(fullName(c))}: ${String(c.upgradePoints ?? 0)} Upgrade Points</strong></header>
+          <p>Spend them now or save them; they can only be spent at debriefing.</p>
+          <div class="fc-row"><select name="buy">${opts(buys, "clone")}</select><button type="button" data-action="fcUpgrade">Spend</button></div></section>`);
+      }
+    }
   }
 
   if (feed.length > 0) {

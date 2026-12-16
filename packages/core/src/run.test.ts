@@ -75,7 +75,7 @@ describe("random Troubleshooters", () => {
 describe("runs (D22)", () => {
   it("moves between phases freely, skipping and going back", () => {
     let s = createGameState("r");
-    expect(s.run).toEqual({ number: 1, phase: "alert", clonesPerMission: 6 });
+    expect(s.run).toEqual({ number: 1, phase: "alert", clonesPerMission: 6, carryXp: false, upgrades: false });
     s = run(s, { type: "setRunPhase", by: gm, phase: "mission" }, { type: "setRunPhase", by: gm, phase: "briefing" });
     expect(s.run.phase).toBe("briefing");
     expect(err(s, { type: "setRunPhase", by: { kind: "player", playerId: "p" }, phase: "mission" })).toContain("GM");
@@ -96,8 +96,10 @@ describe("runs (D22)", () => {
       gear: [{ id: "g1", name: "Laser", level: 1, kind: "weapon" as const }],
       secret: { society: "PURGE", objectives: ["Blow it up"], treasonousGear: [], evidence: [], favours: ["a spare laser"] },
     };
-    let s = run(createGameState("n"), { type: "createCharacter", by: gm, data: ann }, { type: "startCombat", by: gm, combatants: [{ characterId: "c1" }] });
-    s = run(s, { type: "startNextRun", by: gm });
+    const s0 = run(createGameState("n"), { type: "createCharacter", by: gm, data: ann }, { type: "startCombat", by: gm, combatants: [{ characterId: "c1" }] });
+    // Without the meta-layer XP goes back to its start.
+    expect(run(s0, { type: "startNextRun", by: gm }).characters.c1?.xp).toBe(200);
+    const s = run(s0, { type: "setMetaOptions", by: gm, carryXp: true }, { type: "startNextRun", by: gm });
     expect(s.run).toMatchObject({ number: 2, phase: "alert" });
     expect(s.combat).toBeUndefined();
     const c = s.characters.c1!;

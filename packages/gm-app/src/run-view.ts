@@ -89,6 +89,11 @@ export function runPanel(state: GameState, users: readonly BridgeUser[], submit:
   const clones = h("input", { type: "number", min: 1, max: 20, value: run.clonesPerMission, class: "num", "aria-label": "Clones per mission" });
   clones.addEventListener("change", () => submit({ type: "setClonesPerMission", by: GM, clones: Number(clones.value) }));
 
+  const meta = (key: "carryXp" | "upgrades", label: string, checked: boolean) => {
+    const box = h("input", { type: "checkbox", checked, "aria-label": label });
+    box.addEventListener("change", () => submit({ type: "setMetaOptions", by: GM, [key]: box.checked }));
+    return h("label", { class: "inline", title: "Meta-layer (D22): off by default" }, box, ` ${label}`);
+  };
   const style = h("select", { "aria-label": "Skill style" }, ...options([["draft", "Simulated Skill draft"], ["spread", "Non-competitive spread"]]));
   const withoutCharacter = players.filter((u) => u.active && !characters.some((c) => c.owner === u.id));
   const quick = h(
@@ -164,12 +169,14 @@ export function runPanel(state: GameState, users: readonly BridgeUser[], submit:
       "div",
       { class: "actions" },
       h("label", { class: "inline" }, "Clones per mission ", clones),
+      meta("carryXp", "XP carries over", run.carryXp),
+      meta("upgrades", "Upgrade Points are spent and kept", run.upgrades),
       h(
         "button",
         {
           type: "button",
           onclick: () => {
-            if (confirm(`Start mission ${String(run.number + 1)}? Everyone gets ${String(run.clonesPerMission)} fresh clones; wounds, flags, duties and objectives are cleared.`)) {
+            if (confirm(`Start mission ${String(run.number + 1)}? Everyone gets ${String(run.clonesPerMission)} fresh clones; wounds, flags, duties and objectives are cleared${run.carryXp ? "" : ", XP is reset"}${run.upgrades ? "" : ", Upgrade Points are dropped"}.`)) {
               submit({ type: "startNextRun", by: GM });
             }
           },

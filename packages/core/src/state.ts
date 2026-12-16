@@ -3,13 +3,15 @@ import type { CombatState } from "./combat.js";
 import type { CreationState } from "./creation.js";
 import type { Sector } from "./map.js";
 import type { Mission, MissionPack } from "./mission.js";
+import type { Npc } from "./npc.js";
+import type { DebriefState, RunSummary } from "./debrief.js";
 import { FIRST_RUN, type RunState } from "./run.js";
 import type { Accusation, FavourRequest, PowerUse } from "./consequences.js";
 import type { RollSession } from "./roll.js";
 import { seedRng, type RngState } from "./rng.js";
 import type { ContentEventType, Draft, DraftId, EventId } from "./types.js";
 
-export const SCHEMA_VERSION = 5;
+export const SCHEMA_VERSION = 6;
 
 /** All engine state. Plain data: JSON-serialisable, never mutated in place. */
 export interface GameState {
@@ -32,6 +34,13 @@ export interface GameState {
   /** The loaded mission pack and the mission being prepared or played (D10). GM-only. */
   readonly missionPack?: MissionPack;
   readonly mission?: Mission;
+  /** NPCs the GM has made (pp. 48–51). GM-only. */
+  readonly npcs: readonly Npc[];
+  readonly nextNpcId: number;
+  /** The debriefing in progress (pp. 13, 26). */
+  readonly debrief?: DebriefState;
+  /** Summaries of finished missions in this game. */
+  readonly history: readonly RunSummary[];
   /** The fight in progress, if any (p32). */
   readonly combat?: CombatState;
   /** Open accusations, waiting for the GM (pp. 45–46). */
@@ -65,6 +74,9 @@ export function createGameState(seed: string): GameState {
     nextRollId: 1,
     ...PHASE_C_EMPTY,
     run: FIRST_RUN,
+    npcs: [],
+    nextNpcId: 1,
+    history: [],
   };
 }
 
@@ -107,6 +119,11 @@ export function migrateState(raw: unknown): GameState | string {
       }),
     );
     s = { ...s, schemaVersion: 5, characters };
+  }
+  // v5 → v6 (M2 Phase D): NPCs, run history, meta-layer options.
+  if (s.schemaVersion === 5) {
+    const run = s.run as Record<string, unknown>;
+    s = { ...s, schemaVersion: 6, npcs: [], nextNpcId: 1, history: [], run: { carryXp: false, upgrades: false, ...run } };
   }
   return s as unknown as GameState;
 }

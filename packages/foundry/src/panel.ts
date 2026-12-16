@@ -60,6 +60,18 @@ export function createRollPanel(submit: (action: UnstampedAction) => Promise<voi
           const input = target.previousElementSibling as HTMLInputElement | null;
           void submit({ type: "setBump", combatantId: target.dataset.combatant ?? "", bump: Number(input?.value ?? 0) });
         },
+        fcVote(_event: Event, target: HTMLElement) {
+          void submit({ type: "castVote", characterId: value(section(target), "vote") });
+        },
+        fcUpgrade(_event: Event, target: HTMLElement) {
+          const root = section(target);
+          const [kind, which] = value(root, "buy").split(":");
+          void submit({
+            type: "spendUpgrade",
+            characterId: root?.dataset.character ?? "",
+            buy: kind === "stat" ? { kind: "stat", stat: which as Stat } : kind === "skill" ? { kind: "skill", skill: which as Skill } : { kind: "clone" },
+          });
+        },
         fcAccuse(_event: Event, target: HTMLElement) {
           const root = section(target);
           const evidence = value(root, "evidence").trim();

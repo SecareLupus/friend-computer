@@ -4,6 +4,8 @@ import type { CreationTables, DraftPick } from "./creation.js";
 import type { RandomTables } from "./random.js";
 import type { RunPhase, RunState } from "./run.js";
 import type { MapTables } from "./map.js";
+import type { NpcField, NpcTables, Npc } from "./npc.js";
+import type { FailPenalty, ObjectiveScore, RunSummary } from "./debrief.js";
 import type { MissionBriefing, MissionPack, SectionAudience } from "./mission.js";
 import type { Accusation, Correction, FavourRequest, PowerUse } from "./consequences.js";
 import type { RollChange, RollEffect, RollId, RollView } from "./roll.js";
@@ -100,6 +102,21 @@ export type ContentEvent = EventBase &
       }
     | {
         /** The mission's phase and options (D22). */
+        readonly type: "npcUpdated";
+        readonly change: string;
+        readonly npcId: string;
+      }
+    | {
+        readonly type: "debriefUpdated";
+        readonly change: "scored" | "voted" | "reset" | "upgraded";
+      }
+    | {
+        /** The debriefing's results. Public. */
+        readonly type: "debriefFinished";
+        readonly summary: RunSummary;
+        readonly upgrades: boolean;
+      }
+    | {
         readonly type: "missionUpdated";
         readonly change: string;
       }
@@ -310,6 +327,26 @@ export type Action =
   | (ActionBase & { readonly type: "passMoxie"; readonly rollId: RollId; readonly characterId: CharacterId })
   | (ActionBase & { readonly type: "closeMoxie"; readonly rollId: RollId })
   | (ActionBase & { readonly type: "cancelRoll"; readonly rollId: RollId })
+  // NPCs (pp. 48–53). GM only.
+  | (ActionBase & { readonly type: "generateNpc"; readonly kind: "somebody" | "nobody"; readonly tables: NpcTables; readonly roomTypeId?: string; readonly name?: string })
+  | (ActionBase & { readonly type: "rerollNpcField"; readonly npcId: string; readonly field: NpcField; readonly tables: NpcTables })
+  | (ActionBase & { readonly type: "editNpc"; readonly npcId: string; readonly patch: Partial<Omit<Npc, "id" | "kind" | "roleId" | "bot">> })
+  | (ActionBase & { readonly type: "deleteNpc"; readonly npcId: string })
+  // Debriefing (pp. 13, 26). GM scores and finishes; players vote and spend their own UP.
+  | (ActionBase & {
+      readonly type: "scoreDebrief";
+      readonly missionMet?: boolean;
+      readonly scores?: Readonly<Record<string, { readonly score: ObjectiveScore; readonly penalty?: FailPenalty }>>;
+    })
+  | (ActionBase & { readonly type: "castVote"; readonly characterId: CharacterId })
+  | (ActionBase & { readonly type: "finishDebrief"; readonly winners: readonly CharacterId[] })
+  | (ActionBase & { readonly type: "reopenDebrief" })
+  | (ActionBase & {
+      readonly type: "spendUpgrade";
+      readonly characterId: CharacterId;
+      readonly buy: { readonly kind: "stat"; readonly stat: Stat } | { readonly kind: "skill"; readonly skill: Skill } | { readonly kind: "clone" };
+    })
+  | (ActionBase & { readonly type: "setMetaOptions"; readonly carryXp?: boolean; readonly upgrades?: boolean })
   // Missions (D10). GM only.
   | (ActionBase & { readonly type: "setMissionPack"; readonly pack: MissionPack })
   | (ActionBase & {

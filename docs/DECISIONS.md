@@ -227,6 +227,19 @@ mechanics (pp. 134–135), so cards are a presentation of engine state; they add
 - **Tacnuke Grenade:** kept at the printed Lvl 18 (p42). Both its effects kill everyone
   nearby, so its Level never changes the outcome.
 - **Private messages** go only to players online at the time; they are not queued.
+- **Debriefing (M2):** only secret objectives a Troubleshooter actually received are
+  scored; the GM may leave any unscored. Public assignments (duty, orders) carry no book
+  reward; the GM uses the usual Moxie and XP awards for them.
+- **Failed secret objective, "shot" (p13 −1 clone):** handled as a death and a new clone
+  (identity +1, pool −1, Moxie 4, wounds and flags cleared, p35); with no clones left the
+  Troubleshooter is dead-dead.
+- **Weekcycle votes** reach only the GM (bribery stays possible; players may announce
+  their own). The award's winners default to everyone tied for the lead.
+- **Upgrade Points** are always earned (the one-shot score, p26) but spent only when the
+  GM turns upgrades on, during debriefing after it is finished.
+- **Without the XP meta option**, XP returns to 200 at the next mission (limited carry-over,
+  D22).
+- **NPCs** have no stats (p48); in combat they need only a clearance for initiative.
 
 ## D21 — The GM app runs on a local server
 

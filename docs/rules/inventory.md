@@ -123,9 +123,9 @@ Page numbers are the book's printed page numbers.
 | Mechanic | Rule (paraphrased) | Pages | Module | M | Notes |
 |---|---|---|---|---|---|
 | Mission phases | Alert, Briefing, MBD assignment, Outfitting, Mission, Debriefing | 14 | `mission` ✅ | M2 | Generator (D10) ✅: briefing and secret objectives issued from the console |
-| Secret objective | Reward on success, penalties on failure | 13, 26 | `debrief` | M2 | ✋ penalty mix |
-| Troubleshooter of the Weekcycle | Debriefing vote; winner gets XP, Moxie, −1 flag, +1 clone, +1 UP | 13, 26 | `debrief` | M2 | Vote differs: p13 each votes for someone else, GM breaks ties; p26 open vote per Troubleshooter, all tied get the award. **D20:** GM breaks ties, and may award all tied ✋ |
-| Upgrade Points | Earned at debriefing (not if dead-dead): +1 reached debriefing, +1 objective met, +1 Weekcycle. Spend only at debriefing, unspent carry over: Stat +1 = 3, Skill +1 = 1 (max 5), clone = 1 | 26 | `debrief` | M2 | The book's "1–3 UP" is the sum of these awards |
+| Secret objective | Reward on success, penalties on failure | 13, 26 | `debrief` ✅ | M2 | **D20:** the GM picks XP/Moxie, shot, or both per failure |
+| Troubleshooter of the Weekcycle | Debriefing vote; winner gets XP, Moxie, −1 flag, +1 clone, +1 UP | 13, 26 | `debrief` ✅ | M2 | Vote differs: p13 each votes for someone else, GM breaks ties; p26 open vote per Troubleshooter, all tied get the award. **D20:** GM breaks ties, and may award all tied ✋ |
+| Upgrade Points | Earned at debriefing (not if dead-dead): +1 reached debriefing, +1 objective met, +1 Weekcycle. Spend only at debriefing, unspent carry over: Stat +1 = 3, Skill +1 = 1 (max 5), clone = 1 | 26 | `debrief` ✅ | M2 | Spending is the meta-layer (D22). The book's "1–3 UP" is the sum of these awards |
 
 ## Equipment, powers, Coretech, NPCs
 
@@ -139,7 +139,7 @@ Page numbers are the book's printed page numbers.
 | Power list | 16 powers with example mishaps | 23, 44–45 | `content` ✅ | M1 | Paraphrased mechanics data (D18). Creation table omits one power. |
 | Coretech | AR overlay (names, stars), messaging, recording, memory backup | 30, 138 | adapters ✅ | M1 | Messaging = player notes (D6), delivered privately. Overlay = actor names and the sheet. Recording and memory backup are narrative: nothing to model |
 | Deadzones | No Coretech, no Computer observation | 30, 45 | `map` ✅ | M2 | A room flag on generated floors (GM-only) |
-| NPC types | "Somebody" (detailed, no stats) and "Nobody" (quirks, looks, plans) | 48–51 | `npc` | M2 | Generator target; book's random lists = content pack |
+| NPC types | "Somebody" (detailed, no stats) and "Nobody" (quirks, looks, plans) | 48–51 | `npc` ✅ | M2 | Our own lists (D18), roles tied to room types; no stats (p48) |
 | Cards (from Red Clearance Edition) | Optional in Perfect Edition; action cards as inspiration only | 135 | UI | — | **D19:** cards are how the UI shows actions and inventory; no card mechanics |
 
 ## Rulings

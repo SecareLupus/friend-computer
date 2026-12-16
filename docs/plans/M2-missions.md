@@ -1,6 +1,6 @@
 # M2 — Runs: missions, sectors and debriefing
 
-Status: **agreed direction; open questions answered.** Nothing here is built yet.
+Status: **complete** (Phases A–D).
 
 ## Goal
 
@@ -392,18 +392,54 @@ Every room type also records:
 15. Play-through: `npm run e2e` grows a zero-prep run (random team → generated mission
     → sector → combat in a generated room → debriefing).
 
+**Phase D done.** As built:
+- *NPCs* (`core/npc.ts`, content `data/npcs.ts`): Nobodies get a quirk, a look and a plan;
+  Somebodies add a quote, secret society, mutant power and their group's gear (pp. 48–53).
+  No numeric stats (p48); in combat only the clearance matters. 53 roles, most tied to room
+  types (vat workers and scrubots in the food vats, goons at the IntSec station), so an NPC
+  "met in" a room of the team's floor fits it. Somebodies get clone names in the sector's
+  code; bots get designations and no society or power. Each field can be re-rolled or
+  edited; "Make the mission's patron/target a Somebody" uses the mission's names. "Start
+  combat with them" / "Add to combat". GM-only. All lists are our own, AI draft.
+- *Debriefing* (`core/debrief.ts`): in the Debriefing phase each player votes, in their
+  panel, for anyone but themselves (p13), and may change it until the GM finishes. Votes
+  reach only the GM. The GM rules on the mission objective, scores each secret objective
+  the Troubleshooter actually received (met, failed, or not scored) and, for a failure,
+  picks the penalty: −100 XP and −2 Moxie, being shot (−1 clone), or both (p13). Winners
+  default to the vote leaders, all tied ones ticked (D20); the GM can change them. Finish
+  applies everything at once:
+  - mission not met: −100 XP and +1 flag each; met: +1 UP each;
+  - reached debriefing and not dead-dead: +1 UP;
+  - secret objective met: +200 XP, +2 Moxie; failed: as chosen;
+  - Weekcycle: +200 XP, +2 Moxie, −1 flag, +1 clone, +1 UP;
+  
+  and posts a public summary card (XP change and UP per Troubleshooter). The summary is
+  kept in the game's history (shown in the console).
+- *Meta-layer* (Mission panel, off by default): "XP carries over" (otherwise XP returns to
+  200 at the next mission) and "Upgrade Points are spent and kept". UP are always earned,
+  since in a one-shot they are the score (p26); with upgrades on, players (or the GM)
+  spend them during the debriefing, after it is finished: Stat +1 for 3, Skill +1 for 1
+  (max 5), an extra clone for 1. Bought clones join every later fresh pack. Without
+  upgrades, the next mission drops UP. Clones per mission stays the GM's setting.
+- State v6 (NPCs, history, meta options); the next mission clears the mission and debrief.
+- *Play-through*: a Somebody met in a room of the team's floor starts a combat the
+  players see; both players vote for each other in their panels; the GM rules the
+  mission met, scores Ben's delivered objective, turns upgrades on and finishes; the
+  card reaches players; Player2 spends Ann's UP on a clone.
+
 ## Exit criteria (proposed)
 
-- [ ] From an empty game, a GM gets a random team, a mission and a sector, and starts
-      the briefing, in under five minutes with no typing beyond names.
+- [x] From an empty game, a GM gets a random team, a mission and a sector, and starts
+      the briefing, in under five minutes with no typing beyond names. (Four clicks:
+      random Troubleshooters, Generate a sector, Generate a mission, Issue.)
 - [x] Every generated sector contains every Must room, and every room is reachable on
       foot (ducts and secrets aside). Standard hallways are the most common width.
 - [x] A full-scale sector loads chunk by chunk, and adjacent chunks join seamlessly.
 - [x] Secret doors, rooms and ducts never reach a player's client before they are revealed.
-- [ ] The same seed and the same choices give the same mission and map.
-- [ ] A finished run produces a debriefing summary; a campaign can start the next run
+- [x] The same seed and the same choices give the same mission and map.
+- [x] A finished run produces a debriefing summary; a campaign can start the next run
       with the roster and the meta toggles chosen.
-- [ ] `npm test` and the extended `npm run e2e` pass.
+- [x] `npm test` and the extended `npm run e2e` pass.
 
 ## Resolved questions
 

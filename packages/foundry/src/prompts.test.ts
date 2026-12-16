@@ -212,3 +212,24 @@ describe("creation panel", () => {
     expect(chatDataFor({ id: 2, type: "creationUpdated", by: { kind: "player", playerId: "alice" }, audience: { kind: "gm" }, change: "details", playerId: "alice" }, users, "fc")).toBeUndefined();
   });
 });
+
+describe("debriefing panel", () => {
+  it("offers a vote for anyone but me, and needs me until I vote", () => {
+    const v = { ...view([]), debrief: { voting: true, finished: false, upgrades: false } };
+    const html = extrasHtml(v, []);
+    expect(html).toContain('data-action="fcVote"');
+    const vote = html.slice(html.indexOf("fc-vote"), html.indexOf("</section>", html.indexOf("fc-vote")));
+    expect(vote).toContain('value="c2"');
+    expect(vote).not.toContain('value="c1"');
+    expect(needsPlayer(v)).toBe(true);
+    expect(needsPlayer({ ...v, debrief: { ...v.debrief, myVote: "c2" } })).toBe(false);
+  });
+
+  it("offers UP spending only after the debriefing, with upgrades on, to characters with UP", () => {
+    const withUp = { ...view([]), characters: [publicCharacter({ ...ann, secret, upgradePoints: 2 }), publicCharacter({ ...ben, secret })] };
+    expect(extrasHtml({ ...withUp, debrief: { voting: false, finished: true, upgrades: false } }, [])).not.toContain("fcUpgrade");
+    const html = extrasHtml({ ...withUp, debrief: { voting: false, finished: true, upgrades: true } }, []);
+    expect(html.match(/data-action="fcUpgrade"/g)).toHaveLength(1);
+    expect(html).toContain("2 Upgrade Points");
+  });
+});

@@ -28,11 +28,16 @@ export interface RunState {
   readonly phase: RunPhase;
   /** Clones each Troubleshooter starts a mission with, the active one included (p110). */
   readonly clonesPerMission: number;
+  /** Meta-layer (D22), off by default: XP carries to the next mission. */
+  readonly carryXp: boolean;
+  /** Meta-layer: Upgrade Points are spent at debriefing and carry over, with bought clones (p26). */
+  readonly upgrades: boolean;
 }
 
-export const FIRST_RUN: RunState = { number: 1, phase: "alert", clonesPerMission: DEFAULT_CLONES_PER_MISSION };
+export const STARTING_XP = 200;
+export const FIRST_RUN: RunState = { number: 1, phase: "alert", clonesPerMission: DEFAULT_CLONES_PER_MISSION, carryXp: false, upgrades: false };
 
-type RunAction = Extract<Action, { type: "setRunPhase" | "setClonesPerMission" | "startNextRun" | "assignMbds" }>;
+type RunAction = Extract<Action, { type: "setRunPhase" | "setClonesPerMission" | "setMetaOptions" | "startNextRun" | "assignMbds" }>;
 
 export interface RunStep {
   readonly state: GameState;
@@ -40,16 +45,24 @@ export interface RunStep {
   readonly log: readonly CharacterLog[];
 }
 
-/** Per-run state reset (D22): fresh clones, full Moxie, no wounds, flags or objectives. Gear stays. */
-export function freshForRun(c: Character, clonesPerMission: number): Character {
-  const { losingIt: _l, throttled: _t, objectives: _m, mbd: _b, ...rest } = c;
-  void [_l, _t, _m, _b];
+/**
+ * Per-run state reset (D22): fresh clones, full Moxie, no wounds, flags or objectives. Gear
+ * stays. Without the meta-layer, XP returns to its start and Upgrade Points and bought clones
+ * are dropped.
+ */
+export function freshForRun(c: Character, run: Pick<RunState, "clonesPerMission" | "carryXp" | "upgrades">): Character {
+  const { losingIt: _l, throttled: _t, objectives: _m, mbd: _b, upgradePoints: _u, bonusClones: _c, ...rest } = c;
+  void [_l, _t, _m, _b, _u, _c];
   const { objectives: _o, ...secret } = c.secret;
   void _o;
+  const bonus = run.upgrades ? (c.bonusClones ?? 0) : 0;
   return {
     ...rest,
+    ...(run.upgrades && c.upgradePoints !== undefined && { upgradePoints: c.upgradePoints }),
+    ...(bonus > 0 && { bonusClones: bonus }),
+    xp: run.carryXp ? c.xp : STARTING_XP,
     cloneNumber: 1,
-    clonesRemaining: clonesPerMission - 1,
+    clonesRemaining: run.clonesPerMission - 1 + bonus,
     moxie: MAX_MOXIE,
     wounds: { hurt: false, injured: false, maimed: false, dead: false },
     treasonStars: 0,
@@ -72,6 +85,10 @@ export function applyRunAction(state: GameState, action: RunAction): RunStep | s
       const next = { ...run, clonesPerMission: action.clones };
       return { state: { ...state, run: next }, content: [{ type: "runUpdated", by: action.by, audience: { kind: "gm" }, change: "options", run: next }], log: [] };
     }
+    case "setMetaOptions": {
+      const next = { ...run, ...(typeof action.carryXp === "boolean" && { carryXp: action.carryXp }), ...(typeof action.upgrades === "boolean" && { upgrades: action.upgrades }) };
+      return { state: { ...state, run: next }, content: [{ type: "runUpdated", by: action.by, audience: { kind: "gm" }, change: "options", run: next }], log: [] };
+    }
     case "startNextRun": {
       if (state.rolls.length > 0) return "finish or cancel the rolls in progress first";
       if (state.creation) return "finish or cancel character creation first";
@@ -79,11 +96,11 @@ export function applyRunAction(state: GameState, action: RunAction): RunStep | s
       const characters: Record<CharacterId, Character> = {};
       const log: CharacterLog[] = [];
       for (const c of Object.values(state.characters)) {
-        characters[c.id] = freshForRun(c, run.clonesPerMission);
-        log.push({ characterId: c.id, name: c.name, reason: `mission ${String(next.number)}: ${String(run.clonesPerMission)} fresh clones, Moxie 8, wounds and flags cleared` });
+        characters[c.id] = freshForRun(c, run);
+        log.push({ characterId: c.id, name: c.name, reason: `mission ${String(next.number)}: ${String(run.clonesPerMission)} fresh clones, Moxie 8, wounds and flags cleared${run.carryXp ? "" : ", XP reset"}` });
       }
-      const { combat: _c, ...rest } = state;
-      void _c;
+      const { combat: _c, mission: _m, debrief: _d, ...rest } = state;
+      void [_c, _m, _d];
       return {
         state: { ...rest, run: next, characters, accusations: [], powerUses: [], favours: [] },
         content: [{ type: "runUpdated", by: action.by, audience: all, change: "started", run: next }],

@@ -78,3 +78,7 @@ ul.slots .slot-head { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: 
 ul.slots textarea { width: 100%; }
 ul.slots .badge { background: #a04; color: #fff; border-radius: 3px; padding: 0 0.3rem; font-size: 0.75rem; }
 ol.options li { margin: 0.2rem 0; }
+.npc-row { display: grid; grid-template-columns: 8rem 1fr auto; gap: 0.3rem; align-items: center; margin: 0.15rem 0; }
+table.summary { border-collapse: collapse; }
+table.summary td, table.summary th { padding: 0.2rem 0.5rem; border-bottom: 1px solid var(--border, #444); text-align: left; }
+ul.weekcycle, ul.objectives { list-style: none; padding-left: 0; }

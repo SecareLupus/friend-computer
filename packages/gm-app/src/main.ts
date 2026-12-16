@@ -16,6 +16,8 @@ import { creationPanel } from "./creation-view.js";
 import { runPanel } from "./run-view.js";
 import { sectorPanel } from "./map-view.js";
 import { missionPanel } from "./mission-view.js";
+import { npcPanel } from "./npc-view.js";
+import { debriefPanel } from "./debrief-view.js";
 import { characterControls, characterStatus, combatPanel, requestCards, type PlayContext } from "./play-view.js";
 import { prefillRequest, requestForm, rollCards } from "./rolls-view.js";
 import { ServerLink } from "./server-link.js";
@@ -143,6 +145,8 @@ function renderPlay(s: GameState): void {
   $("#run").replaceChildren(runPanel(s, users, (a) => void submit(a), showError));
   $("#sector").replaceChildren(sectorPanel(s, (a) => void submit(a)));
   $("#mission").replaceChildren(missionPanel(s, submit, showError));
+  $("#npcs").replaceChildren(npcPanel(s, (a) => void submit(a)));
+  $("#debrief").replaceChildren(debriefPanel(s, (a) => void submit(a)));
   $("#creation").replaceChildren(creationPanel(s.creation, users, (a) => void submit(a), showError));
   $("#combat").replaceChildren(combatPanel(ctx, showError));
   const cards = requestCards(ctx);

@@ -122,7 +122,21 @@ export function chatDataFor(
     case "objectiveDelivered":
       return card(`<div class="fc-card"><strong>New objective${event.characterId !== undefined ? ` for ${escapeHtml(characterName(event.characterId))}` : " for the team"}</strong><span>${escapeHtml(event.text)}</span></div>`);
     case "missionUpdated":
+    case "npcUpdated":
+    case "debriefUpdated":
       return undefined;
+    case "debriefFinished": {
+      const s = event.summary;
+      const rows = s.entries
+        .map(
+          (e) =>
+            `<li>${escapeHtml(e.name)}${e.weekcycle ? " ★ Troubleshooter of the Weekcycle" : ""}${e.deadDead ? " (dead-dead)" : ""}: ${e.xp >= 0 ? "+" : ""}${String(e.xp)} XP, ${String(e.up)} UP</li>`,
+        )
+        .join("");
+      return card(
+        `<div class="fc-card fc-debrief"><strong>Debriefing: ${escapeHtml(s.title)}</strong><span>Mission objective ${s.missionMet ? "met" : "not met"}.</span><ul>${rows}</ul>${event.upgrades ? "<span>Spend Upgrade Points in your panel.</span>" : "<span>Upgrade Points are the score.</span>"}</div>`,
+      );
+    }
     case "missionIssued": {
       const b = event.briefing;
       const parts = b.sections.map((s) => `<p><em>${escapeHtml(s.title)}</em> — ${escapeHtml(s.text).replace(/\n/g, "<br>")}</p>`).join("");

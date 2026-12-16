@@ -153,6 +153,10 @@ export interface Character {
   readonly losingIt?: string;
   /** Coretech throttling corrections (p46): acts this many clearance groups lower. */
   readonly throttled?: number;
+  /** Upgrade Points (p26): earned at debriefing; spent there when the GM allows upgrades. */
+  readonly upgradePoints?: number;
+  /** Clones bought with Upgrade Points: added to every fresh pack while upgrades are on. */
+  readonly bonusClones?: number;
 }
 
 /** Everything except identity; what `createCharacter` and `updateCharacter` carry. */
@@ -226,7 +230,7 @@ export function validateCharacterData(input: unknown): CharacterData | string {
   const c = input;
   const known = new Set([
     "owner", "name", "clearance", "sector", "cloneNumber", "clonesRemaining", "mbd", "stats", "skills", "moxie",
-    "wounds", "treasonStars", "xp", "buttons", "objectives", "gear", "secret", "losingIt", "throttled", "serviceGroup",
+    "wounds", "treasonStars", "xp", "buttons", "objectives", "gear", "secret", "losingIt", "throttled", "serviceGroup", "upgradePoints", "bonusClones",
   ]);
   const unknown = Object.keys(c).find((k) => !known.has(k));
   if (unknown !== undefined) return `unknown character field: ${unknown}`;
@@ -256,6 +260,8 @@ export function validateCharacterData(input: unknown): CharacterData | string {
   if (c.serviceGroup !== undefined && (!isText(c.serviceGroup, 100) || c.serviceGroup.trim() === "")) return "serviceGroup must be 1–100 characters";
   if (c.losingIt !== undefined && (!isText(c.losingIt, MAX_TEXT) || c.losingIt.trim() === "")) return "losingIt must name a button";
   if (c.throttled !== undefined && !isInt(c.throttled, 0, CLEARANCES.length)) return "throttled must be a small non-negative integer";
+  if (c.upgradePoints !== undefined && !isInt(c.upgradePoints, 0, 1000)) return "upgradePoints must be a non-negative integer";
+  if (c.bonusClones !== undefined && !isInt(c.bonusClones, 0, 100)) return "bonusClones must be a non-negative integer";
   const gear = gearList(c.gear, "gear");
   if (typeof gear === "string") return gear;
   if (!isRecord(c.secret)) return "secret must be an object";

@@ -68,6 +68,12 @@ passages, doors and air ducts stay on the GM's map until you tick them to show p
 Click rooms to lock them before re-rolling a floor. Choose **Full scale** for a whole sector sized for
 its population; it is built block by block as the team moves.
 
+The **NPCs** panel makes walk-on Nobodies and important Somebodies to fit any room of
+the team's floor, and drops them into combat. At the end, move the mission to
+**Debriefing**: players vote for Troubleshooter of the Weekcycle in their panel, you rule
+on the objectives and finish, and everyone sees the results. Upgrade Points are the score
+of a one-shot; tick the campaign options to let players spend them and keep XP.
+
 To let players make their own Troubleshooters, start **Character creation** in the
 console with the players who are connected. Each player fills in their own from the Friend Computer panel in
 Foundry (it opens itself), and the Skill draft runs there turn by turn. The GM can act

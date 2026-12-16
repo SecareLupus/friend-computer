@@ -448,6 +448,60 @@ try {
     if (p2Text.includes(benSecret.slice(0, 20))) throw new Error("Ben's secret objective reached Player2");
     return benSecret.slice(0, 60);
   });
+  // --- NPCs and debriefing (M2 Phase D) ----------------------------------------------------------
+  await step("GM makes a Somebody met in a room of the team's floor; they start a combat the players see", async () => {
+    const room = popup.locator("#npcs select[aria-label='Room']");
+    const roomName = await room.locator("option").nth(1).innerText();
+    await room.selectOption({ index: 1 });
+    await popup.locator("#npcs select[aria-label='NPC kind']").selectOption("somebody");
+    await popup.locator("#npcs button", { hasText: "Generate an NPC" }).click();
+    await popup.waitForSelector("#npcs li.npc", { timeout: 10000 });
+    const name = await popup.locator("#npcs li.npc strong").first().innerText();
+    const role = await popup.locator("#npcs li.npc .slot-head .meta").first().innerText();
+    await popup.locator("#npcs li.npc button", { hasText: /combat/ }).first().click();
+    await p2.page.waitForFunction((n) => document.querySelector(".fc-roll-panel")?.textContent.includes(n), name, { timeout: 10000 });
+    await popup.locator("#combat button", { hasText: "End combat" }).click();
+    return `${name} (${role}) in the ${roomName}`;
+  });
+  await step("debriefing: both players vote, each for the other; the GM sees the tally", async () => {
+    await popup.locator("#run .phases button", { hasText: "Debriefing" }).click();
+    for (const [player, who] of [[p2, "Ben"], [p3, "Ann"]]) {
+      const vote = player.page.locator(".fc-roll-panel .fc-vote");
+      await vote.waitFor({ timeout: 10000 });
+      const value = await vote.locator("option", { hasText: `${who}-` }).first().getAttribute("value");
+      await vote.locator("select[name=vote]").selectOption(value);
+      await vote.locator("button[data-action=fcVote]").click();
+      await vote.locator("p", { hasText: "You voted for" }).waitFor({ timeout: 10000 });
+    }
+    await popup.waitForFunction(() => document.querySelector("#debrief h3:nth-of-type(2)")?.textContent.includes("2 of 2"), null, { timeout: 10000 });
+    return await popup.locator("#debrief ul.weekcycle").innerText();
+  });
+  await step("GM rules the mission met, scores Ben's secret objective, turns upgrades on and finishes", async () => {
+    const ann0 = await status("Ann");
+    await popup.locator("#run input[aria-label='Upgrade Points are spent and kept']").check();
+    await popup.locator("#debrief select[aria-label='Mission objective']").selectOption("met");
+    const ben = popup.locator("#debrief ul.objectives li", { hasText: "Ben:" }).first().locator("select").first();
+    await ben.selectOption("met");
+    await popup.waitForFunction(() => !document.querySelector("#debrief button.primary")?.disabled, null, { timeout: 10000 });
+    await popup.locator("#debrief button", { hasText: "Finish debriefing" }).click();
+    await p3.page.waitForFunction(() => game.messages.contents.some((m) => m.content.includes("fc-debrief")), null, { timeout: 10000 });
+    const card = await p3.page.evaluate(() => {
+      const div = document.createElement("div");
+      div.innerHTML = game.messages.contents.filter((m) => m.content.includes("fc-debrief")).at(-1).content;
+      return div.textContent;
+    });
+    if (!card.includes("Troubleshooter of the Weekcycle") || !card.includes("objective met")) throw new Error(`unexpected card: ${card}`);
+    return `${ann0} → ${await status("Ann")}`;
+  });
+  await step("Player2 spends one of Ann's Upgrade Points on an extra clone", async () => {
+    const before = await status("Ann");
+    const up = p2.page.locator(".fc-roll-panel .fc-upgrade");
+    await up.waitFor({ timeout: 10000 });
+    await up.locator("select[name=buy]").selectOption("clone");
+    await up.locator("button[data-action=fcUpgrade]").click();
+    await popup.waitForFunction((b) => document.querySelector("#characters")?.textContent.includes("clones left") && !document.querySelector("#characters")?.textContent.includes(b), before, { timeout: 10000 });
+    return `${before} → ${await status("Ann")}`;
+  });
   await step("final check: no secret in any Foundry document on either player's client", async () => {
     await noLeak(p3.page, P3_NAME, ["PURGE", "Pyrokinesis"]);
     await noLeak(p2.page, P2_NAME, ["Communists", "Telepathy", `${RUN}-secret`]);
