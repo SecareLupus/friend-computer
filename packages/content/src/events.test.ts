@@ -37,7 +37,7 @@ describe("event content (M2.5)", () => {
     expect(pack.events.some((e) => e.ducts === true)).toBe(true);
     for (const r of ROOM_TYPES.filter((t) => t.tier === "must" && t.secret === "never")) expect(pack.events.some((e) => e.rooms?.includes(r.id)), r.id).toBe(true);
     for (const k of EVENT_KINDS) expect(pack.events.some((e) => e.kind === k && isRandom(e)), k).toBe(true);
-    for (const topic of ["delivery", ...Object.keys(TRIGGERS)]) expect(pack.events.filter((e) => topicsOf(e).includes(topic)).length, topic).toBeGreaterThanOrEqual(3);
+    for (const topic of ["delivery", "beat_reveal", "beat_climax", ...Object.keys(TRIGGERS)]) expect(pack.events.filter((e) => topicsOf(e).includes(topic)).length, topic).toBeGreaterThanOrEqual(3);
     // Every feature some room has is used by at least one event, and vice versa.
     const used = new Set(pack.events.flatMap((e) => e.features ?? []));
     for (const f of new Set(ROOM_TYPES.flatMap((r) => r.features ?? []))) expect(used, f).toContain(f);

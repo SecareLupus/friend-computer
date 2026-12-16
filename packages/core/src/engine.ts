@@ -11,6 +11,7 @@ import { applyNpcAction } from "./npc.js";
 import { applyEventAction, findEvent, fireTriggers, pruneQueue, restock } from "./event.js";
 import { applyAssistAction, assistLevels, trackAssist } from "./assist.js";
 import { applyOracleAction } from "./oracle.js";
+import { applyBeatAction } from "./beats.js";
 import { applyDebriefAction } from "./debrief.js";
 import { applyConsequence, applyRollEffect, type CharacterLog } from "./consequences.js";
 import { rollNodeDice } from "./node.js";
@@ -167,6 +168,11 @@ function applyAction(state: GameState, action: Action): ApplyResult {
     case "clearMission": {
       const step = applyMissionAction(state, action);
       if (typeof step === "string") return fail(step);
+      // At Pacing Lead a new mission comes with its beat outline (D24).
+      if (action.type === "generateMission" && step.state.mission && assistLevels(step.state).pacing === "lead") {
+        const b = applyBeatAction(step.state, { type: "generateBeats", by: action.by });
+        if (typeof b !== "string") return emit(b.state, step.content, []);
+      }
       return emit(step.state, step.content, []);
     }
     case "generateSector":
@@ -188,6 +194,17 @@ function applyAction(state: GameState, action: Action): ApplyResult {
     case "setAssistTimes":
     case "reviewFloor": {
       const step = applyAssistAction(state, action);
+      if (typeof step === "string") return fail(step);
+      return emit(step.state, step.content, []);
+    }
+    case "generateBeats":
+    case "editBeat":
+    case "addBeat":
+    case "removeBeat":
+    case "moveBeat":
+    case "prepareBeat":
+    case "advanceBeat": {
+      const step = applyBeatAction(state, action);
       if (typeof step === "string") return fail(step);
       return emit(step.state, step.content, []);
     }

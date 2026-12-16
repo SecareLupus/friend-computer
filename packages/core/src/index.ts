@@ -31,6 +31,7 @@ export * from "./npc.js";
 export * from "./event.js";
 export * from "./assist.js";
 export * from "./oracle.js";
+export * from "./beats.js";
 export * from "./debrief.js";
 export * from "./consequences.js";
 export * from "./wounds.js";

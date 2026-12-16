@@ -8,6 +8,7 @@ import type { NpcField, NpcTables, Npc } from "./npc.js";
 import type { EventKind, EventPack, WhereRequest } from "./event.js";
 import type { Area, AssistTimes, Level } from "./assist.js";
 import type { Likelihood, OracleEntry } from "./oracle.js";
+import type { BeatKind } from "./beats.js";
 import type { FailPenalty, ObjectiveScore, RunSummary } from "./debrief.js";
 import type { MissionBriefing, MissionPack, SectionAudience } from "./mission.js";
 import type { Accusation, Correction, FavourRequest, PowerUse } from "./consequences.js";
@@ -358,6 +359,24 @@ export type Action =
   | (ActionBase & { readonly type: "reviewFloor"; readonly subsectorId: string })
   | (ActionBase & { readonly type: "prepareFloors" })
   | (ActionBase & { readonly type: "askOracle"; readonly question: string; readonly likelihood: Likelihood })
+  // Beats (M3 Phase C). GM only.
+  | (ActionBase & { readonly type: "generateBeats" })
+  | (ActionBase & {
+      readonly type: "editBeat";
+      readonly beatId: string;
+      readonly title?: string;
+      readonly notes?: string;
+      readonly minutes?: number;
+      /** A room type id; null clears it. */
+      readonly placeTypeId?: string | null;
+      readonly locked?: boolean;
+      readonly clearPrepared?: boolean;
+    })
+  | (ActionBase & { readonly type: "addBeat"; readonly kind: BeatKind; readonly afterId?: string; readonly title?: string })
+  | (ActionBase & { readonly type: "removeBeat"; readonly beatId: string })
+  | (ActionBase & { readonly type: "moveBeat"; readonly beatId: string; readonly delta: number })
+  | (ActionBase & { readonly type: "prepareBeat"; readonly beatId: string })
+  | (ActionBase & { readonly type: "advanceBeat" })
   | (ActionBase & { readonly type: "drawEvent"; readonly where: WhereRequest; readonly kinds?: readonly EventKind[]; readonly objectiveSlotId?: string; readonly characterId?: CharacterId; readonly topic?: string })
   | (ActionBase & { readonly type: "rerollEvent"; readonly eventId: string })
   | (ActionBase & { readonly type: "offerEvents"; readonly eventId: string })
