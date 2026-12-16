@@ -292,3 +292,28 @@ building browser-only storage that would later be replaced.
   "Deliver via an event" forces one. Running a delivery event delivers the objective.
   Stocked events never deliver.
 - Events belong to a mission: the next mission clears them (the pack and settings stay).
+
+## D24 — GM assist: engine initiative runs opposite to GM confidence
+
+- The engine helps as much or as little as the GM wants, **per area**: Team, Sector,
+  Mission, Pacing, People, Rulings. Levels are Lead, Help and Quiet. Auto reads each
+  area's level from what the GM has built there; pins override it.
+- **The GM decides.** Players react to the world the GM describes; they never vote on or
+  decide rulings. Suggestions only lighten the GM's load (a roguelike dungeon dive).
+- **The GM is omniscient** for now: the engine hides nothing from the GM. "Going in
+  blind" means no prep, not less information.
+- **Blank by default:** fixed tables (events, consequences, rewards, items) always ship.
+  Variable content (maps, characters, NPCs, item distribution, the mission, where events
+  sit) starts blank. The GM builds it, or asks for a suggestion for the thing being
+  built. What fills itself in follows the area level.
+- The GM's feed keeps **obligations** (prepared things used at a named GM action unless
+  edited; doing nothing means acceptance) separate from **state reports** (facts; the
+  most important always on the topline, the rest reachable).
+- Contextual prompts (The Computer's die, heat, decanting, lulls, beats) are **triggers
+  that draw filtered events** (topics, random-eligibility, room features), extending D23.
+- Prepared items that post to players stay queued until moot (each trigger defines when);
+  nothing posts without a GM action.
+- Sectors can be built from a room list or in a grid editor; any floor, generated or not,
+  can be grid-edited.
+- The standalone app for in-person play moves to M4. A Foundry GM sidebar is on the todo
+  list.

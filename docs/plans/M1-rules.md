@@ -17,7 +17,7 @@ Rules source: every row marked **M1** in `docs/rules/inventory.md`.
 ## Out of scope
 
 Mission generator, briefings and debriefing flow, NPC generator (M2). Standalone GM app
-for table play (M3). Cards UI (D19), maps, AI/companion, RAG. Public listing (D12).
+for table play (M4; D24). Cards UI (D19), maps, AI/companion, RAG. Public listing (D12).
 NPC stat blocks: the book gives NPCs no stats (p48), so NPCs are names in M1.
 
 ## Design points (proposed)

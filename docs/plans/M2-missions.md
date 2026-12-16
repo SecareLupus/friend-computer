@@ -20,7 +20,7 @@ locked, re-rolled, or picked from three options (D10).
 ## Out of scope
 
 Drawn art for maps (M2 produces walls, doors and labels, not illustrations). The
-standalone GM app for table play (M3). The cards UI (D19). AI or companion features, and
+standalone GM app for table play (M4; D24). The cards UI (D19). AI or companion features, and
 RAG.
 
 ## Design points (proposed)

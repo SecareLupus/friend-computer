@@ -1,0 +1,264 @@
+# M3 — GM assist: as much or as little help as the GM wants
+
+Status: **direction agreed (D24); questions answered.** Building Phases A–C. Nothing here is built yet.
+
+## Goal
+
+One GM writes everything by hand; another sits down with nothing prepared and only
+judges what is coolest or funniest. Both run a one-shot rogue-lite mission in Foundry with
+the same tools. The engine's initiative runs opposite to the GM's confidence:
+
+| The GM… | The engine… |
+|---|---|
+| has no plan | **leads**: prepares what comes next and proposes it, unprompted |
+| has a plan they are still working out | **helps**: suggests things about what they are working on now |
+| is carrying out a solid plan | **stays quiet**: answers only when asked |
+
+"Blind" describes the pre-game setup, not what the GM may know. **The GM is omniscient**
+(D24): the engine never hides anything from the GM.
+
+The GM decides; players react to the world the GM describes. The engine lightens the
+GM's load, so a mission plays more like a roguelike dungeon dive. Players never vote on
+or decide rulings.
+
+Book grounding. The GM's judgement calls are where an unprepared GM needs help:
+- the GM picks the Difficulty, by "what makes sense" or "what makes them fail
+  spectacularly" (p27);
+- the GM never rolls (p28);
+- the GM decides The Computer's "lesson or correction" when its die comes up (p28);
+- one consequence per missing success, of the GM's choosing (p28);
+- item Success/Treason effects are the GM's to modify or ignore (p29);
+- keep things moving (p108); punish boredom (p114).
+
+## Out of scope
+
+- In-person play without Foundry: the standalone app moves to **M4**.
+- Hiding information from the GM (revisit later).
+- Player votes or polls on rulings: never.
+- LLM-written suggestions. Everything here is tables and rules; an LLM could later fill
+  the same slots.
+
+**Later (todo):** a GM-only sidebar in Foundry showing the same feed as the console.
+
+## Design points
+
+### 1. Assist levels, per area
+- **Areas:**
+  - *Team*: Troubleshooters.
+  - *Sector*: maps.
+  - *Mission*: the briefing and objectives.
+  - *Pacing*: events, beats and time.
+  - *People*: NPCs.
+  - *Rulings*: Difficulty, consequences, The Computer.
+- **Levels:**
+  - **Lead:** the engine prepares content ahead and puts it in the feed.
+  - **Help:** suggestions appear next to whatever the GM is building.
+  - **Quiet:** nothing appears unasked; every area keeps a "Suggest" button.
+- **Auto (the default):** the engine reads the level from the area's state.
+  - An empty area leads.
+  - Once the GM has built, generated, edited or locked things there, it helps.
+  - It goes quiet on "I've got this", or when everything in it is hand-made or locked.
+- **Pins:** the GM can pin any area to a level, and pins are saved with the game.
+- The derivation is a pure function in core: `assistLevels(state)`.
+
+### 2. Blank by default, tables always present
+- **Fixed tables ship with the game every time:** events, consequences, rewards, Computer
+  corrections, items, names, rooms, NPC traits.
+- **Variable content starts blank:** maps, characters, NPCs, item distribution, the
+  mission, and where events sit on the map. The GM builds it, or asks for a suggestion
+  for the thing they are building right now: this NPC, this room, this floor, this
+  objective.
+- **What fills itself in follows the area level:**
+  - At Lead, the engine fills blanks ahead of need and lists them in the feed.
+  - At Help, it offers to fill them.
+  - At Quiet, it waits to be asked.
+- For example, stocking floors with events (now always on) follows the Pacing level.
+
+### 3. The feed: obligations, ideas and state reports
+The console's top panel has three separate lanes:
+
+- **Obligations:** prepared things that will be used at a known point unless the GM
+  edits them first. Doing nothing means acceptance. Every obligation names its point.
+  The point is always a GM action, so nothing happens without the GM.
+  - "Floor 3 (the team's next stop) is ready; confirm or edit it" is used as-is when the
+    team moves there.
+  - "Beat 4 (the complication's reveal) has an event and an NPC prepared" is made ready
+    as-is when the GM advances to that beat: its event becomes the drawn card, ready to
+    run, and its NPC joins the list.
+  - "The Computer's attention: a correction is prepared for the Food vats" is shown to
+    the GM when the roll resolves, and is used if the GM runs it. Obligations to run
+    something lapse if ignored, because only the GM posts to players.
+  - "Debriefing: the scores below are proposed" is used as-is when the GM finishes.
+- **Ideas** (Lead only; at Help they appear inside the relevant panel): proactive
+  prompts, each with a one-click action plus Dismiss and Snooze.
+  - Quick start, which fills every blank needed to play.
+  - A lull with no event for 10 minutes.
+  - An objective found in play that has waited 20 minutes.
+  - A player with no spotlight for 15 minutes.
+  - The session clock.
+- **State reports:** facts, never actions.
+  - The most important few are always shown on the **topline**. Examples: a
+    Troubleshooter on their last clone; Troubleshooters above 3 flags; beat time over
+    target; open requests waiting for the GM.
+  - **All reports** lists the rest, by area: team condition (wounds, clones, Moxie,
+    flags, XP), objectives per Troubleshooter (delivered or waiting), events run, NPCs
+    met, time per beat, and what players have seen.
+  - Each report has an importance; the topline shows those above a threshold, at most
+    five.
+- **Time** is wall-clock time kept by the console, not engine state, so replays stay
+  pure. Anything random is drawn by an engine action when something is prepared.
+
+### 4. Events become the trigger system
+Many of the GM's prompts are "something happens because of X". So X becomes a **trigger**
+that draws a filtered event from the same tables (extends D23):
+
+- **Topics:** every event gets topics. A trigger draws among events with its topic that
+  fit the place.
+
+  | Trigger | Topic |
+  |---|---|
+  | The Computer's die | `computer_attention` (p28) |
+  | A Troubleshooter at 4 or more flags | `intsec_heat` |
+  | A delivery | `delivery`, replacing today's flag |
+  | A clone is decanted | `decant` |
+  | A combat ends | `aftermath` |
+  | A lull | `lull` |
+  | A spotlight | `spotlight` |
+  | A beat | `beat_reveal`, `beat_climax`, … |
+- **Random:** whether an event can turn up in an ordinary random draw. Topic-only events
+  (most `computer_attention` ones, for example) appear only through their trigger.
+- **Room features:** room types gain features (`vats`, `machinery`, `water`, `cameras`,
+  `crowd`, `bots`, `records`, …), and events can require one. A vat explosion then fits
+  any room with vats, not a hand-kept list of room ids. Place rules stay as now
+  (hallway kinds, ducts, room types), with features added.
+- **What a trigger produces depends on the area level:**
+  - At Lead, the trigger's event becomes an obligation or idea in the feed.
+  - At Help, it appears inline (the Computer's correction shows on the roll).
+  - At Quiet, nothing, though the "Suggest" button draws one.
+- Existing packs migrate: `delivery: true` becomes topic `delivery`, not random.
+
+### 5. Rulings
+- **Difficulty:** the request form shows the book's ladder (p27) with one-line
+  guidance. "Suggest" picks one in plain view, and the GM can change it.
+- **Consequences:** on a failed roll, the number of missing successes (p28) is shown
+  beside a **table of options**: wounds, flags, XP fines, lost Moxie, broken or
+  confiscated gear, a correction, a mutation surge. The GM picks; each applies through
+  the existing actions. At Lead or Help the engine marks a suggested set, and the GM
+  still chooses.
+- **The Computer's attention:** a `computer_attention` event (section 4).
+- **Oracle:** for open questions ("Is the door locked?"), the GM sets a likelihood and
+  gets Yes or No, with an occasional "and…" or "but…". It is a GM tool and is never
+  posted to players.
+
+### 6. Beats
+- A mission carries a **beat outline**:
+  - Alert, Briefing, Outfitting;
+  - two to four legs towards the objective's places;
+  - the complication's reveal;
+  - the climax;
+  - Debriefing.
+
+  Each beat has a place, optional prepared content (events, NPCs) and a target time,
+  sized to the session (default 3 hours).
+- The generator proposes beats from the mission. The GM can write, edit, lock or reorder
+  them, or leave them blank.
+- "Advance beat" is the GM's action, and the point at which the beat's prepared content
+  is used.
+- Beats drive the feed:
+  - the next beat's content is an obligation;
+  - ideas fit the current beat;
+  - beat time feeds the reports.
+
+### 7. Building by hand
+- **Mission:** start blank, or add, remove and reorder sections, objectives (recipient,
+  public or secret, at the briefing or found in play, with a bait note) and beats.
+  Generated and hand-written parts mix freely. "Suggest" is available on any slot.
+- **Events:** write an event and place it in a room or hallway (map marker), or keep it
+  unplaced to run whenever.
+- **NPCs:** a blank NPC form, with "Suggest" per field (today's re-roll).
+- **Sectors, two editors:**
+  - The **room-list editor** sets which rooms a subsector has (add, remove, rename,
+    change type or clearance, set links), and the generator lays them out. Locked rooms
+    stay put.
+  - The **grid editor** gives exact shapes and layout. On the console's map you can:
+    - draw, move and resize rooms;
+    - paint hallway cells and set their kind;
+    - place and set doors (open, door, locked, secret, with clearance);
+    - draw ducts and vents;
+    - mark secrets.
+
+    **Any floor, generated or hand-made, can be edited here.** The editor checks the
+    floor (unreachable rooms, doors not on a wall, overlaps) and warns without blocking.
+- **Your own maps:** "Don't manage Foundry scenes", for GMs who draw maps in Foundry.
+
+## Phases
+
+### Phase A — assist levels, blank by default, the feed
+1. Core: assist settings (`setAssist`), `assistLevels(state)`, importance of reports.
+   Blank-by-default: auto-stocking and other auto-fills follow the area level.
+2. Console: the area dial; the feed's three lanes; a report registry with topline and
+   "All reports"; ideas with Dismiss and Snooze; Quick start; the first obligation (the
+   team's next floor, pre-generated, confirm or edit, used when the team moves).
+
+### Phase B — triggers and rulings
+3. Event format v2: topics, `random`, required room features; room types gain features;
+   migrate D23 packs. Triggers for Computer attention, heat, decant, aftermath, lull,
+   spotlight and delivery.
+4. Rulings: Difficulty ladder and "Suggest"; the consequence table with marked
+   suggestions; the oracle. Content: consequence and correction tables, and
+   `computer_attention` events.
+
+### Phase C — beats
+5. Beat outline: generation from the mission, editing, prepared content, "Advance beat",
+   session clock. The feed follows beats (next beat = obligation).
+
+### Phase D — building by hand
+6. Blank or hand-edited missions; hand-written events and NPCs; the room-list editor; the
+   scene opt-out.
+
+### Phase E — grid editor
+7. Grid editing of any floor, with validation warnings. Foundry scenes are rebuilt from the
+   edited floor, as now.
+
+### Phase F — play-throughs
+8. `npm run e2e` gains two runs:
+   - **Unprepared GM:** Quick start, then the feed alone through a mission. Obligations
+     are accepted by doing nothing; the Computer die prompts a correction; a failed roll
+     shows the consequence table.
+   - **Hand GM:** everything hand-made, including a grid-edited floor, with every area
+     pinned Quiet; check that no suggestion appears unasked.
+
+## Exit criteria
+- [ ] A GM with nothing prepared gets a playable mission running in Foundry by following
+      the feed alone.
+- [ ] A GM who builds everything never sees an unasked suggestion, and can ask in every
+      area.
+- [ ] Levels follow each area's state, and pins override them.
+- [ ] Obligations name their point, and doing nothing means acceptance; nothing reaches
+      players unless the GM acts.
+- [ ] The most important state reports are always visible; every report is reachable.
+- [ ] Any floor can be edited in the grid editor.
+- [ ] `npm test` and both play-throughs pass.
+
+## Resolved questions
+1. **Granularity:** per area, Auto by default, with pins.
+2. **Time nudges:** defaults of 10-minute lull, 20-minute waiting objective, 15-minute
+   spotlight and a 3-hour session, all as settings, active only at Lead.
+3. **Where:** console only; a Foundry GM sidebar is on the todo list.
+4. **Table poll:** no. The GM makes the decisions; the table reacts to the world the GM
+   describes.
+5. **Hand-made sectors:** both the room-list editor and a grid editor; generated floors
+   are editable in the grid editor.
+6. **Beats:** yes; the feed is built on them.
+
+7. **Ideas lane:** keep three lanes for now and revisit with data from play.
+8. **Obligations to post something** (a prepared Computer correction, heat or aftermath
+   event) **stay queued until moot**, rather than lapsing. Each trigger names its moot
+   point:
+   - Computer correction: the team moves to another floor, or the phase changes.
+   - IntSec heat: the Troubleshooter's flags drop below 4, or they die.
+   - Decant: the next mission.
+   - Aftermath: a new combat starts, or the phase changes.
+
+   Prepared beat content is accepted when the GM advances, but only made ready (its event
+   becomes the drawn card), not posted.
