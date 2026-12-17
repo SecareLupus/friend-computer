@@ -1,4 +1,5 @@
 import type { SubmitResult } from "./adapter.js";
+import { isConsoleCommand, type ConsoleCommand, type GmView } from "./gm-view.js";
 import type { Mirror } from "./project.js";
 import type { Action, GameEvent } from "./types.js";
 
@@ -11,7 +12,7 @@ import type { Action, GameEvent } from "./types.js";
  * `result` (one per submit) and `deliver`.
  */
 export const BRIDGE_TAG = "friend-computer";
-export const BRIDGE_VERSION = 1;
+export const BRIDGE_VERSION = 2;
 
 /** A platform user, as the VTT reports it. `id` is used as the engine PlayerId. */
 export interface BridgeUser {
@@ -29,7 +30,11 @@ export type BridgeMessage =
   | { readonly type: "result"; readonly id: string; readonly result: SubmitResult }
   | { readonly type: "deliver"; readonly events: readonly GameEvent[] }
   /** Host → VTT: projections to mirror (D9). Sent on connect and after every change. */
-  | { readonly type: "mirror"; readonly mirror: Mirror };
+  | { readonly type: "mirror"; readonly mirror: Mirror }
+  /** Host → the VTT's GM client only: the whole state and the feed, for running play there (M3.5). */
+  | { readonly type: "gmView"; readonly view: GmView }
+  /** VTT → host: something only the console can do (an idea's tables, Quick start, snoozes). */
+  | { readonly type: "command"; readonly command: ConsoleCommand };
 
 export type BridgeEnvelope = BridgeMessage & { readonly tag: typeof BRIDGE_TAG; readonly v: typeof BRIDGE_VERSION };
 
@@ -37,7 +42,7 @@ export function envelope(message: BridgeMessage): BridgeEnvelope {
   return { ...message, tag: BRIDGE_TAG, v: BRIDGE_VERSION };
 }
 
-const TYPES: ReadonlySet<string> = new Set(["hello", "welcome", "users", "submit", "result", "deliver", "mirror"]);
+const TYPES: ReadonlySet<string> = new Set(["hello", "welcome", "users", "submit", "result", "deliver", "mirror", "gmView", "command"]);
 
 /**
  * Accept only well-formed envelopes of this protocol and version. Checks the shape the
@@ -70,6 +75,10 @@ export function parseBridgeMessage(data: unknown): BridgeMessage | undefined {
       return isObject(m.mirror) && Array.isArray(m.mirror.characters) && Array.isArray(m.mirror.views)
         ? (m as unknown as BridgeMessage)
         : undefined;
+    case "gmView":
+      return isObject(m.view) && isObject(m.view.state) && isObject(m.view.feed) && Array.isArray(m.view.feed.ideas) ? (m as unknown as BridgeMessage) : undefined;
+    case "command":
+      return isConsoleCommand(m.command) ? (m as unknown as BridgeMessage) : undefined;
     default:
       return undefined;
   }

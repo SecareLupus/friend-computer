@@ -33,6 +33,8 @@ export * from "./assist.js";
 export * from "./oracle.js";
 export * from "./beats.js";
 export * from "./sector-edit.js";
+export * from "./gm-view.js";
+export * from "./difficulty.js";
 export * from "./debrief.js";
 export * from "./consequences.js";
 export * from "./wounds.js";

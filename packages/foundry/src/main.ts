@@ -3,6 +3,7 @@ import { GmBridge } from "./bridge.js";
 import { DEFAULT_GM_APP_URL, SUBMIT_QUERY, SYSTEM_ID } from "./constants.js";
 import { createTroubleshooterModel } from "./data-model.js";
 import { createRollPanel, refreshPanel } from "./panel.js";
+import { receiveGmView, registerGmTab, setGmConnected } from "./gm-tab.js";
 import { chatDataFor, privateLine } from "./render.js";
 import { createTroubleshooterSheet } from "./sheet.js";
 import { handleSubmitQuery, submitAction, type UnstampedAction } from "./submit.js";
@@ -72,7 +73,9 @@ Hooks.once("init", () => {
     onMirror: receiveMirror,
     users,
     offlineMessage: () => t("Offline"),
+    onGmView: receiveGmView,
     onStatus: (connected) => {
+      setGmConnected(connected);
       if (connected) ui.notifications.info("Friend Computer is online.");
       else ui.notifications.warn(t("Offline"));
     },
@@ -98,6 +101,15 @@ Hooks.once("init", () => {
   });
 
   CONFIG.Actor.dataModels.troubleshooter = createTroubleshooterModel();
+  // The GM's sidebar tab: run play from Foundry (M3.5). Hidden from players.
+  registerGmTab({
+    submit: async (action) => {
+      const result = await bridge.submit(action);
+      if (!result.ok) ui.notifications.warn(result.error);
+    },
+    command: (command) => bridge.command(command),
+    openConsole,
+  });
   CONFIG.queries[SUBMIT_QUERY] = handleSubmitQuery(bridge, () => t("Offline"));
   CONFIG.queries[VIEW_QUERY] = handleView;
   CONFIG.queries[REQUEST_VIEW_QUERY] = handleRequestView;

@@ -84,7 +84,10 @@ const ok = await session("Unprepared GM", async ({ p2, p3, popup }) => {
     if (!moved) {
       // No beat sent the team elsewhere: move there by hand, the obligation's named point.
       const sub = popup.locator("#sector ul.subsectors li", { hasText: floorPreview.name }).first();
+      const announced = (await cards(p2.page)).length;
       await sub.locator("button", { hasText: "Team goes here" }).click();
+      // The move is announced to everyone: let that card land before the idle check below.
+      await p2.page.waitForFunction((n) => game.messages.filter((m) => m.visible && m.flags?.["friend-computer"]).length > n, announced, { timeout: 10000 });
     }
     await popup.waitForFunction((n) => document.querySelector("#sector p strong")?.textContent.includes(n), floorPreview.name, { timeout: 10000 });
     const rooms = (await popup.locator("#sector .floor-host svg.floor g.room text").allTextContents()).sort().join("|");
@@ -92,9 +95,11 @@ const ok = await session("Unprepared GM", async ({ p2, p3, popup }) => {
     return `${String(ranPrepared)} prepared events run; ${floorPreview.name} as previewed${moved ? ` (${moved})` : " (moved by hand)"}`;
   });
   await step("nothing reaches players while the GM does nothing", async () => {
-    const n = (await cards(p2.page)).length;
+    const seen = await cards(p2.page);
+    const n = seen.length;
     await p2.page.waitForTimeout(3000);
-    if ((await cards(p2.page)).length !== n) throw new Error("a card arrived with no GM action");
+    const now = await cards(p2.page);
+    if (now.length !== n) throw new Error(`a card arrived with no GM action: ${now.slice(n).join(" || ").slice(0, 300)} (last before: ${String(seen.at(-1)).slice(0, 120)})`);
     return `${String(n - before.cards)} cards this mission, each from a GM click`;
   });
 

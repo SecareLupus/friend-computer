@@ -18,7 +18,11 @@ describe("bridge protocol", () => {
     expect(parseBridgeMessage(null)).toBeUndefined();
     expect(parseBridgeMessage("hello")).toBeUndefined();
     expect(parseBridgeMessage({ type: "welcome" })).toBeUndefined();
-    expect(parseBridgeMessage({ ...envelope({ type: "welcome" }), v: 2 })).toBeUndefined();
+    expect(parseBridgeMessage({ ...envelope({ type: "welcome" }), v: 1 })).toBeUndefined();
+    // M3.5: GM views need a state and a feed; commands only the known console ones.
+    expect(parseBridgeMessage({ ...envelope({ type: "welcome" }), type: "gmView", view: { state: {} } })).toBeUndefined();
+    expect(parseBridgeMessage({ ...envelope({ type: "welcome" }), type: "command", command: { name: "rm", id: "x" } })).toBeUndefined();
+    expect(parseBridgeMessage(envelope({ type: "command", command: { name: "idea", id: "quickStart" } }))).toMatchObject({ type: "command" });
     expect(parseBridgeMessage({ ...envelope({ type: "welcome" }), type: "nuke" })).toBeUndefined();
     expect(parseBridgeMessage({ ...envelope({ type: "welcome" }), type: "submit", id: "x" })).toBeUndefined();
     expect(parseBridgeMessage({ ...envelope({ type: "welcome" }), type: "users", users: [{ id: 1 }] })).toBeUndefined();

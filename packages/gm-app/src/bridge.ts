@@ -5,6 +5,8 @@ import {
   type Adapter,
   type BridgeMessage,
   type BridgeUser,
+  type ConsoleCommand,
+  type GmView,
   type Mirror,
   type SubmitResult,
 } from "@friend-computer/core";
@@ -16,6 +18,8 @@ export interface VttBridgeOptions {
   readonly origin: string;
   readonly onUsers: (users: readonly BridgeUser[]) => void;
   readonly onStatus: (status: "waiting" | "connected" | "closed") => void;
+  /** Console commands from the VTT's GM panel (M3.5). */
+  readonly onCommand?: (command: ConsoleCommand) => void;
 }
 
 /*
@@ -27,7 +31,7 @@ export interface VttBridgeOptions {
  * Adapter for a VTT GM client reached over window.postMessage (M0 link candidate 1).
  * The VTT stamps `by` from its authenticated user before submitting (adapter rule 1).
  */
-export function vttBridge(options: VttBridgeOptions): Adapter & { sendMirror(mirror: Mirror): void } {
+export function vttBridge(options: VttBridgeOptions): Adapter & { sendMirror(mirror: Mirror): void; sendGmView(view: GmView): void } {
   const post = (message: BridgeMessage) => {
     options.peer.postMessage(envelope(message), options.origin);
   };
@@ -37,6 +41,9 @@ export function vttBridge(options: VttBridgeOptions): Adapter & { sendMirror(mir
     id: "vtt-bridge",
     sendMirror(mirror) {
       if (!options.peer.closed) post({ type: "mirror", mirror });
+    },
+    sendGmView(view) {
+      if (!options.peer.closed) post({ type: "gmView", view });
     },
     deliver(events) {
       if (options.peer.closed) return Promise.reject(new Error("VTT window is closed"));
@@ -57,6 +64,9 @@ export function vttBridge(options: VttBridgeOptions): Adapter & { sendMirror(mir
             return;
           case "submit":
             void submit(message.action).then((result) => post({ type: "result", id: message.id, result }));
+            return;
+          case "command":
+            options.onCommand?.(message.command);
             return;
           default:
             return; // host-bound messages only

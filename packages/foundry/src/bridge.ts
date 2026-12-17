@@ -4,7 +4,9 @@ import {
   type Action,
   type BridgeMessage,
   type BridgeUser,
+  type ConsoleCommand,
   type GameEvent,
+  type GmView,
   type Mirror,
   type SubmitResult,
 } from "@friend-computer/core";
@@ -20,6 +22,8 @@ export interface GmBridgeOptions {
   /** Looked up when needed: translations are not loaded yet at `init`. */
   readonly offlineMessage: () => string;
   readonly onStatus?: (connected: boolean) => void;
+  /** The GM view for the GM's sidebar tab (M3.5); kept in memory only. */
+  readonly onGmView?: (view: GmView) => void;
 }
 
 /**
@@ -82,6 +86,12 @@ export class GmBridge {
     });
   }
 
+  /** Ask the console to do something only it can (M3.5). */
+  command(command: ConsoleCommand): void {
+    if (this.connected) this.#post({ type: "command", command });
+    else ui.notifications.warn(this.#options.offlineMessage());
+  }
+
   sendUsers(): void {
     if (this.connected) this.#post({ type: "users", users: this.#options.users() });
   }
@@ -116,6 +126,9 @@ export class GmBridge {
         return;
       case "mirror":
         this.#options.onMirror(message.mirror);
+        return;
+      case "gmView":
+        this.#options.onGmView?.(message.view);
         return;
       case "deliver": {
         const events = message.events;
