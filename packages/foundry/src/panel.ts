@@ -90,7 +90,15 @@ export function createRollPanel(submit: (action: UnstampedAction) => Promise<voi
         },
         fcFavour(_event: Event, target: HTMLElement) {
           const root = section(target);
-          void submit({ type: "requestFavour", characterId: value(root, "me"), source: value(root, "source") === "secretSociety" ? "secretSociety" : "serviceGroup", request: value(root, "request") });
+          const typed = value(root, "request").trim();
+          const picked = root?.querySelector<HTMLSelectElement>('select[name="menu"]')?.selectedOptions[0];
+          // A typed request wins; otherwise the menu pick, with its usual price for the GM.
+          if (typed === "" && picked && picked.value !== "") {
+            const d = picked.dataset;
+            void submit({ type: "requestFavour", characterId: d.character ?? value(root, "me"), source: d.source === "secretSociety" ? "secretSociety" : "serviceGroup", request: picked.value, typicalCost: Number(d.cost) });
+            return;
+          }
+          void submit({ type: "requestFavour", characterId: value(root, "me"), source: value(root, "source") === "secretSociety" ? "secretSociety" : "serviceGroup", request: typed });
         },
         fcCreationDetails(_event: Event, target: HTMLElement) {
           const root = section(target);

@@ -55,6 +55,8 @@ export interface FavourRequest {
   readonly phase: "requested" | "priced";
   /** Moxie price set by the GM (1–5). */
   readonly cost?: number;
+  /** The usual price, when picked from the group's or society's menu (M3.6); the GM still names the price. */
+  readonly typicalCost?: number;
 }
 
 export type Correction =
@@ -346,7 +348,8 @@ export function applyConsequence(state: GameState, action: ConsequenceAction): C
       if (action.source !== "serviceGroup" && action.source !== "secretSociety") return "ask your service group or secret society";
       const bad = text(action.request, 300, "request");
       if (bad) return bad;
-      const favour: FavourRequest = { id: state.nextRequestId, characterId: c.id, source: action.source, request: action.request.trim(), phase: "requested" };
+      if (action.typicalCost !== undefined && !int(action.typicalCost, 1, 5)) return "a typical cost is 1–5 Moxie";
+      const favour: FavourRequest = { id: state.nextRequestId, characterId: c.id, source: action.source, request: action.request.trim(), phase: "requested", ...(action.typicalCost !== undefined && { typicalCost: action.typicalCost }) };
       return done({ ...state, favours: [...state.favours, favour], nextRequestId: state.nextRequestId + 1 }, [], [favourEvent(action.by, "requested", favour, c)]);
     }
     case "priceFavour":

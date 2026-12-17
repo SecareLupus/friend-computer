@@ -331,3 +331,30 @@ Rulings so far, ahead of the M4 plan:
 - **Sequencing.** M3.5 (running play from Foundry) comes before M4. Foundry should be as
   close to standalone-useful as it can be for play, without moving the engine into it:
   play happens in Foundry, preparation stays in the console.
+
+## D26 — More tables, and maps without art (M3.6)
+
+- **Favour menus.** Every service group and secret society has a menu of typical favours,
+  from 1 to 5 Moxie. The menus are our own writing (D18), not the book's lists. A favour
+  picked from a menu tells the GM its usual price and pre-fills it. The GM still names the
+  price, and may change or refuse any favour (p84). Typed requests work as before.
+- **Bots are NPCs without stats** (p48). They draw from their own quirks, looks, plans and
+  quotes. A bot Somebody also gets three past lives (p67: every bot brain was in at least
+  three bots) and an asimov state (intact, slipping, or gone frankenstein). A bot's
+  "clearance" is that of the area it serves, and is used only for combat initiative.
+- **Alpha Complex details** are GM-only tables of setting colour (vidshows, songs,
+  snacks, products, shops, sports, clubs, parades, celebrities, slogans, rumours, where
+  traitors go). They are our own writing, with none of the book's names. They are drawn
+  from the game RNG and kept like the oracle (state v11).
+- **Foundry may import content.** Content is data, not rules, so D9 holds. Foundry uses
+  it for favour menus and detail tables.
+- **No tile art for now** (Desmond). Maps are shapes, colours and patterns.
+  - **Colours:** a room is filled with a dark tone of its clearance's colour and outlined
+    in the colour itself.
+  - **Patterns:** the service group that runs a room adds a pattern. Rooms no group runs
+    are plain.
+  - **Tokens:** Troubleshooter tokens are badges in their clearance colour, and change
+    colour on promotion.
+  - **One definition:** core defines the palette and the shapes. The console draws them
+    inline, and Foundry ships them as generated SVG files (`npm run assets:foundry`), which
+    a test keeps in step. Tile sets may come later.

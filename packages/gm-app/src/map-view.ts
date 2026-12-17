@@ -1,8 +1,17 @@
 import { markerAt, openEvent } from "./events-view.js";
 import { ROOM_TYPES, SECTOR_PRESETS } from "@friend-computer/content";
 import {
+  CLEARANCE_COLOURS,
+  CLEARANCES,
   floorWalls,
+  GROUP_LABELS,
+  GROUP_PATTERNS,
   MAX_POPULATION,
+  patternBody,
+  PATTERN_TILE,
+  roomStyle,
+  type Clearance,
+  type PatternId,
   MIN_POPULATION,
   publicFloor,
   secretIds,
@@ -55,15 +64,30 @@ function markersFor(floor: Floor, events: readonly EventCard[]): MapMarker[] {
   });
 }
 
+/** A group pattern in a clearance's colour, as an SVG <pattern> (M3.6; same shapes as the VTT's files). */
+function patternDef(pattern: PatternId, clearance: Clearance, size = CELL * 2.5): SVGPatternElement {
+  const p = svg("pattern", { id: `pat-${pattern}-${clearance}`, width: size, height: size, patternUnits: "userSpaceOnUse" });
+  const g = svg("g", { transform: `scale(${String(size / PATTERN_TILE)})`, opacity: 0.6 });
+  g.innerHTML = patternBody(pattern).replaceAll("#fff", CLEARANCE_COLOURS[clearance].main);
+  p.append(g);
+  return p;
+}
+
 export function floorSvg(f: Floor, onRoom?: (r: Room) => void, selected = "", markers: readonly MapMarker[] = [], onMarker?: (id: string) => void): SVGSVGElement {
   const root = svg("svg", { viewBox: `0 0 ${String(f.width * CELL)} ${String(f.height * CELL)}`, class: "floor", role: "img", "aria-label": "Floor map" });
-  root.append(
-    svg(
-      "defs",
-      {},
-      svg("pattern", { id: "dz", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, svg("line", { x1: 0, y1: 0, x2: 0, y2: 6, class: "dz" })),
-    ),
+  const defs = svg(
+    "defs",
+    {},
+    svg("pattern", { id: "dz", width: 6, height: 6, patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)" }, svg("line", { x1: 0, y1: 0, x2: 0, y2: 6, class: "dz" })),
   );
+  const made = new Set<string>();
+  for (const r of f.rooms) {
+    const p = roomStyle(r).pattern;
+    if (p === undefined || made.has(`${p}-${r.clearance}`)) continue;
+    made.add(`${p}-${r.clearance}`);
+    defs.append(patternDef(p, r.clearance));
+  }
+  root.append(defs);
   // Hallway and passage cells, merged into runs per row.
   f.rows.forEach((row, y) => {
     const re = /[^ ]+/g;
@@ -79,8 +103,12 @@ export function floorSvg(f: Floor, onRoom?: (r: Room) => void, selected = "", ma
   });
   for (const r of f.rooms) {
     const g = svg("g", { class: `room${r.secret ? " secret" : ""}${r.locked === true ? " locked" : ""}${r.id === selected ? " selected" : ""}`, "data-room": r.id });
-    g.append(svg("rect", { x: r.x * CELL, y: r.y * CELL, width: r.w * CELL, height: r.h * CELL }));
-    if (r.deadzone) g.append(svg("rect", { x: r.x * CELL, y: r.y * CELL, width: r.w * CELL, height: r.h * CELL, fill: "url(#dz)", class: "deadzone" }));
+    // Clearance colours and the group's pattern (M3.6); secret rooms keep the GM's red.
+    const style = roomStyle(r);
+    const box = { x: r.x * CELL, y: r.y * CELL, width: r.w * CELL, height: r.h * CELL };
+    g.append(svg("rect", { ...box, stroke: style.stroke, "stroke-width": 1, ...(!r.secret && { style: `fill: ${style.fill}` }) }));
+    if (style.pattern !== undefined && !r.secret) g.append(svg("rect", { ...box, class: "pattern", style: `fill: url(#pat-${style.pattern}-${r.clearance})` }));
+    if (r.deadzone) g.append(svg("rect", { ...box, class: "deadzone", style: "fill: url(#dz)" }));
     g.append(svg("text", { x: (r.x + 0.5) * CELL, y: (r.y + 1.8) * CELL }, `${r.locked === true ? "🔒 " : ""}${r.name}${r.links ? ` ⇄ ${r.links.map((l) => l.to).join(", ")}` : ""}`));
     if (onRoom) g.addEventListener("click", () => onRoom(r));
     root.append(g);
@@ -226,6 +254,7 @@ export function sectorPanel(state: GameState, submit: (a: Action) => void, reren
     ),
     editorHost,
     host,
+    mapLegend(),
     roomListEditor(sector, sub, submit),
     reveal,
   );
@@ -285,4 +314,24 @@ function fullScalePanel(sector: Sector, head: HTMLElement, submit: (a: Action) =
     root,
   );
   return host;
+}
+
+/** The map key (M3.6): clearance colours, and the pattern of each service group. */
+export function mapLegend(): HTMLElement {
+  const swatch = (fill: string, stroke: string, pattern?: PatternId) => {
+    const s = svg("svg", { width: 28, height: 18, viewBox: "0 0 28 18", class: "swatch" });
+    if (pattern !== undefined) s.append(svg("defs", {}, patternDef(pattern, "blue", 12)));
+    s.append(svg("rect", { x: 1, y: 1, width: 26, height: 16, stroke, "stroke-width": 2, style: `fill: ${fill}` }));
+    if (pattern !== undefined) s.append(svg("rect", { x: 1, y: 1, width: 26, height: 16, style: `fill: url(#pat-${pattern}-blue)` }));
+    return s;
+  };
+  const item = (s: SVGElement, label: string) => h("li", {}, s, ` ${label}`);
+  return h(
+    "details",
+    { class: "map-legend" },
+    h("summary", {}, "Map key"),
+    h("ul", { class: "legend" }, ...CLEARANCES.map((c) => item(swatch(CLEARANCE_COLOURS[c].dark, CLEARANCE_COLOURS[c].main), c[0]?.toUpperCase() + c.slice(1)))),
+    h("ul", { class: "legend" }, ...Object.entries(GROUP_PATTERNS).map(([g, p]) => item(swatch(CLEARANCE_COLOURS.blue.dark, CLEARANCE_COLOURS.blue.main, p), GROUP_LABELS[g] ?? g))),
+    h("p", { class: "meta" }, "Room colour: the clearance needed to enter. Pattern: the service group that runs it. Plain rooms: nobody in particular."),
+  );
 }

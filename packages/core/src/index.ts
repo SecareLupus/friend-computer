@@ -31,6 +31,8 @@ export * from "./npc.js";
 export * from "./event.js";
 export * from "./assist.js";
 export * from "./oracle.js";
+export * from "./details.js";
+export * from "./map-style.js";
 export * from "./beats.js";
 export * from "./sector-edit.js";
 export * from "./gm-view.js";

@@ -109,3 +109,8 @@ svg.floor .draft-rect { fill: rgba(255, 255, 255, 0.15); stroke: #fff; stroke-da
 ul.room-list { list-style: none; padding-left: 0; margin: 0.3rem 0; }
 ul.room-list li { margin: 0.15rem 0; }
 input.slot-title { font-weight: 600; min-width: 10rem; }
+
+/* M3.6: room colours come from core's palette (inline styles); patterns and the map key. */
+svg.floor .room rect.pattern { pointer-events: none; }
+.map-legend ul.legend { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; list-style: none; padding: 0; margin: 0.3rem 0; }
+.map-legend ul.legend li { display: flex; align-items: center; gap: 0.2rem; }

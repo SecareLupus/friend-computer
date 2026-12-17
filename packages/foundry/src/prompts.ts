@@ -13,6 +13,7 @@ import {
   type PublicCharacter,
   type RollView,
 } from "@friend-computer/core";
+import { favourMenu } from "@friend-computer/content";
 import { escapeHtml } from "./render.js";
 
 /**
@@ -214,9 +215,12 @@ export function extrasHtml(view: PlayerView, feed: readonly string[]): string {
         <button type="button" data-action="fcPower">Pass the note</button></div></details>`);
     }
     parts.push(`<details class="fc-actions"><summary>Ask for a favour</summary><div class="fc-form">${me}
+      ${favourMenuSelect(view, mine)}
+      <p class="fc-muted">…or ask for something else:</p>
       <label>From <select name="source"><option value="serviceGroup">Service group</option><option value="secretSociety">Secret society</option></select></label>
       <label>Request <input type="text" name="request" maxlength="300"></label>
-      <button type="button" data-action="fcFavour">Ask</button></div></details>`);
+      <button type="button" data-action="fcFavour">Ask</button>
+      <p class="fc-muted">The GM names the price, and may say no.</p></div></details>`);
   }
 
   const debrief = view.debrief;
@@ -320,4 +324,25 @@ export function panelHtml(view: PlayerView, prompts: readonly Prompt[]): string 
       }
     })
     .join("");
+}
+
+/**
+ * Typical favours (M3.6, pp. 84–103) from each of the player's Troubleshooters' service group
+ * and secret society. Each option carries its source, cost and character for the request.
+ */
+export function favourMenuSelect(view: PlayerView, mine: readonly PublicCharacter[]): string {
+  const groups = mine.flatMap((c) => {
+    const who = mine.length > 1 ? `${c.name}: ` : "";
+    const menu = (source: "serviceGroup" | "secretSociety", label: string | undefined) => {
+      const items = favourMenu(source, label);
+      if (items.length === 0 || label === undefined) return "";
+      const options = items
+        .map((o) => `<option value="${escapeHtml(o.text)}" data-source="${source}" data-cost="${String(o.cost)}" data-character="${escapeHtml(c.id)}">${String(o.cost)} Moxie — ${escapeHtml(o.text)}</option>`)
+        .join("");
+      return `<optgroup label="${escapeHtml(`${who}${label}`)}">${options}</optgroup>`;
+    };
+    return [menu("serviceGroup", c.serviceGroup), menu("secretSociety", view.secrets[c.id]?.society)];
+  });
+  const body = groups.join("");
+  return body === "" ? "" : `<label>Typical favours <select name="menu"><option value="">— pick one —</option>${body}</select></label>`;
 }

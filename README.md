@@ -90,6 +90,19 @@ hidden from players. Prepare in the console, then play from the tab. It has thes
 
 The console must stay open, because it is the engine.
 
+**Tables and looks (M3.6):**
+- **Favour menus:** players can pick a typical favour from their service group's or secret
+  society's menu, and the GM sees its usual price.
+- **Bots:** bots have their own NPC tables, including the brain's past lives and the state
+  of its asimov algorithms.
+- **Details:** the GM can roll "Alpha Complex details" (vidshows, snacks, rumours,
+  celebrities and more) from the console or Foundry.
+- **Maps:** rooms are coloured by clearance and patterned by the service group that runs
+  them, with a map key in the console.
+- **Tokens:** Troubleshooter tokens wear their clearance colour.
+
+All of this is shapes and colours; there is no tile art.
+
 Everything can also be **built by hand**:
 - a blank mission, section by section and objective by objective (with bait notes);
 - events written and placed on the map, or kept to run whenever;

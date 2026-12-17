@@ -93,6 +93,8 @@ export interface Room {
   readonly secret: boolean;
   readonly deadzone: boolean;
   readonly clearance: Clearance;
+  /** The service group that runs it (from its type; M3.6 map patterns). */
+  readonly group?: string;
   readonly vent?: readonly [number, number];
   readonly links?: readonly FloorLink[];
   /** GM lock: kept as it is when the floor is re-rolled. */

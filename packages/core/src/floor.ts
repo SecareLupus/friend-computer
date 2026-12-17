@@ -182,6 +182,7 @@ export function generateFloor(rng: RngCursor, req: FloorRequest): Floor {
       secret: r.secret,
       deadzone,
       clearance: r.t.clearance,
+      ...(r.t.group !== undefined && { group: r.t.group }),
       ...(vent !== undefined && { vent }),
       ...(r.links !== undefined && r.links.length > 0 && { links: r.links }),
     });

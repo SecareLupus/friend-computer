@@ -1,4 +1,4 @@
-import { FIRST_NAMES, MUTANT_POWERS, NPC_KITS, NPC_LOOKS, NPC_PLANS, NPC_QUIRKS, NPC_QUOTES, NPC_ROLES, SECRET_SOCIETIES } from "@friend-computer/content";
+import { BOT_TABLES, FIRST_NAMES, MUTANT_POWERS, NPC_KITS, NPC_LOOKS, NPC_PLANS, NPC_QUIRKS, NPC_QUOTES, NPC_ROLES, SECRET_SOCIETIES } from "@friend-computer/content";
 import { CLEARANCE_LETTERS, CLEARANCES, type Action, type Clearance, type GameState, type Npc, type NpcField, type NpcTables } from "@friend-computer/core";
 import { h, options } from "./dom.js";
 
@@ -18,6 +18,7 @@ export function npcTables(): NpcTables {
     powers: MUTANT_POWERS.map((p) => p.name),
     kits: NPC_KITS,
     names: FIRST_NAMES,
+    bots: BOT_TABLES,
   };
 }
 
@@ -50,6 +51,7 @@ const FIELD_LABELS: [NpcField | "name", string][] = [
   ["quote", "Quote"],
   ["society", "Secret society"],
   ["power", "Mutant power"],
+  ["asimov", "Asimov algorithms"],
 ];
 
 function npcCard(state: GameState, npc: Npc, submit: (a: Action) => void): HTMLElement {
@@ -78,7 +80,10 @@ function npcCard(state: GameState, npc: Npc, submit: (a: Action) => void): HTMLE
       h("button", { type: "button", onclick: () => submit({ type: "deleteNpc", by: GM, npcId: npc.id }) }, "Delete"),
     ),
     ...rows,
-    npc.gear && npc.gear.length > 0 ? h("div", { class: "meta" }, `Gear: ${npc.gear.join(", ")}`) : "",
+    npc.pastLives && npc.pastLives.length > 0
+      ? h("div", { class: "npc-row" }, h("span", { class: "meta" }, "Brain's past lives"), h("span", {}, npc.pastLives.join(" → ")), h("button", { type: "button", title: "Re-roll", onclick: () => submit({ type: "rerollNpcField", by: GM, npcId: npc.id, field: "pastLives", tables: npcTables() }) }, "↻"))
+      : "",
+    npc.gear && npc.gear.length > 0 ? h("div", { class: "meta" }, `${npc.bot ? "Fitted with" : "Gear"}: ${npc.gear.join(", ")}`) : "",
   );
 }
 
@@ -104,8 +109,8 @@ export function npcPanel(state: GameState, submit: (a: Action) => void): HTMLEle
   room.addEventListener("change", () => (ui.room = room.value));
   const kind = h("select", { "aria-label": "NPC kind" }, ...options([["nobody", "Nobody (walk-on)"], ["somebody", "Somebody (important)"]], ui.kind));
   kind.addEventListener("change", () => (ui.kind = kind.value as Npc["kind"]));
-  const generate = (name?: string, k: Npc["kind"] = ui.kind) =>
-    submit({ type: "generateNpc", by: GM, kind: k, tables: npcTables(), ...(ui.room !== "" && { roomTypeId: ui.room }), ...(name !== undefined && { name }) });
+  const generate = (name?: string, k: Npc["kind"] = ui.kind, bot = false) =>
+    submit({ type: "generateNpc", by: GM, kind: k, tables: npcTables(), ...(ui.room !== "" && { roomTypeId: ui.room }), ...(name !== undefined && { name }), ...(bot && { bot }) });
   const memo = state.mission?.memo ?? {};
   const named = [
     ["overdog_name", "the mission's patron"],
@@ -118,7 +123,7 @@ export function npcPanel(state: GameState, submit: (a: Action) => void): HTMLEle
   return h(
     "div",
     {},
-    h("div", { class: "actions" }, kind, h("label", { class: "inline" }, "Met in ", room), h("button", { type: "button", class: "primary", onclick: () => generate() }, "Generate an NPC")),
+    h("div", { class: "actions" }, kind, h("label", { class: "inline" }, "Met in ", room), h("button", { type: "button", class: "primary", onclick: () => generate() }, "Generate an NPC"), h("button", { type: "button", onclick: () => generate(undefined, ui.kind, true) }, "Random bot")),
     named.length > 0 ? h("div", { class: "actions" }, ...named) : "",
     blankNpcForm(submit),
     h("p", { class: "meta" }, "NPCs have no stats (p48); in combat only their clearance counts. Only you see this list."),

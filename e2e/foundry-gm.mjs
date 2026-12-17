@@ -39,7 +39,7 @@ const ok = await session("Foundry GM", async ({ gm, p2, p3, popup }) => {
     await panel.locator("li.fc-obligation").first().waitFor({ timeout: 20000 });
     await popup.locator("#beats li.beat").first().waitFor({ timeout: 10000 });
     const badge = await page.locator(`#sidebar-tabs [data-tab="${TAB}"] ~ .notification-pip`).getAttribute("data-count");
-    if (process.env.FC_SHOT) await page.screenshot({ path: process.env.FC_SHOT });
+    if (process.env.FC_SHOT) await page.screenshot({ path: `${process.env.FC_SHOT}-tab.png`, timeout: 60000 }).catch((e) => console.log(`  (tab screenshot skipped: ${String(e).split("\n")[0]})`));
     return `${String(await panel.locator("li.fc-obligation").count())} obligations (badge ${badge}); ${String(await popup.locator("#characters li").count())} Troubleshooters`;
   });
 
@@ -104,6 +104,79 @@ const ok = await session("Foundry GM", async ({ gm, p2, p3, popup }) => {
     const answer = panel.locator("ol.fc-oracle li", { hasText: RUN });
     await answer.waitFor({ timeout: 10000 });
     return await answer.locator("strong").innerText();
+  });
+
+  await step("Rulings tab: an Alpha Complex detail, rolled from Foundry (M3.6)", async () => {
+    const d = panel.locator("[data-form=details]");
+    await d.locator("[name=table]").selectOption("snack");
+    await click("Roll a detail", d);
+    const li = panel.locator("ol.fc-details li").first();
+    await li.waitFor({ timeout: 10000 });
+    return await li.innerText();
+  });
+
+  await step("a player asks a favour from their menu; the GM sees its usual price, pre-filled (M3.6)", async () => {
+    let player;
+    for (const p of [p2, p3]) if ((await p.page.locator(".fc-roll-panel select[name=menu]").count()) > 0) player ??= p;
+    if (!player) {
+      // The panel shows when something needs the player; open it from the sheet's button if needed.
+      for (const p of [p2, p3]) {
+        await p.page.evaluate(() => [...game.actors].find((a) => a.isOwner)?.sheet.render(true));
+        const open = p.page.locator("button[data-action=fcOpenPanel], button[data-action=openPanel]").first();
+        if (await open.count()) await open.click();
+        if ((await p.page.locator(".fc-roll-panel select[name=menu]").count()) > 0) player ??= p;
+      }
+    }
+    if (!player) throw new Error("no player panel with a favour menu");
+    const form = player.page.locator(".fc-roll-panel details", { hasText: "Ask for a favour" });
+    await form.locator("summary").click();
+    const option = form.locator("select[name=menu] option").nth(2);
+    const text = await option.getAttribute("value");
+    const cost = await option.getAttribute("data-cost");
+    await form.locator("select[name=menu]").selectOption(text);
+    await form.locator("button[data-action=fcFavour]").click();
+    await tabTo("Rolls");
+    const card = panel.locator("li.fc-request-card", { hasText: text.slice(0, 30) });
+    await card.waitFor({ timeout: 10000 });
+    const usual = await card.locator(".fc-muted", { hasText: "usually" }).innerText();
+    const prefilled = await card.locator("[name=cost]").inputValue();
+    if (prefilled !== cost) throw new Error(`price pre-filled ${prefilled}, menu says ${cost}`);
+    await click("Refuse", card);
+    return `"${text.slice(0, 50)}…" — ${usual}`;
+  });
+
+  await step("tokens wear their clearance colour; rooms carry clearance colours and group patterns (M3.6)", async () => {
+    const imgs = await page.evaluate(() => [...game.actors].filter((a) => a.type === "troubleshooter" && a.system.characterId).map((a) => [a.img, a.prototypeToken.texture.src]));
+    if (imgs.length === 0 || !imgs.every(([a, t]) => a.includes("/assets/tokens/") && a === t)) throw new Error(`token images: ${JSON.stringify(imgs)}`);
+    const d = await page.evaluate(() => {
+      const ds = [...(game.scenes.active?.drawings ?? [])];
+      return { patterns: ds.filter((x) => x.fillType === 2 && String(x.texture).includes("/assets/patterns/")).length, outlined: ds.filter((x) => x.strokeWidth === 6).length, background: game.scenes.active?.backgroundColor?.toString() };
+    });
+    if (d.patterns === 0 || d.outlined === 0 || d.background !== "#141414") throw new Error(`drawings: ${JSON.stringify(d)}`);
+    if (process.env.FC_SHOT) {
+      await popup.locator("#sector .floor-host").first().screenshot({ path: `${process.env.FC_SHOT}-console.png`, timeout: 90000 }).catch(() => console.log("  (console screenshot skipped)"));
+      const { writeFileSync } = await import("node:fs");
+      writeFileSync(`${process.env.FC_SHOT}-console.svg`, await popup.locator("#sector .floor-host svg").first().evaluate((e) => e.outerHTML));
+      const viewer = { Player2: p2.page, Gamemaster: page }[process.env.FC_CANVAS ?? ""];
+      if (viewer) {
+        // Close windows and pan to the map so the canvas is visible.
+        await viewer.evaluate(async () => {
+          for (const app of globalThis.foundry.applications.instances.values()) if (app.options?.window?.frame !== false && app.rendered && app.id !== "sidebar") await app.close().catch(() => undefined);
+          await game.scenes.active?.view();
+          const c = globalThis.canvas;
+          c.animatePan?.({ x: c.dimensions.width / 2, y: c.dimensions.height / 2, scale: 0.35, duration: 0 });
+        });
+        await viewer.waitForTimeout(6000);
+        console.log("  canvas:", JSON.stringify(await viewer.evaluate(() => {
+          const c = globalThis.canvas;
+          const ds = c.drawings?.placeables ?? [];
+          const tex = ds.filter((d) => d.document.fillType === 2).map((d) => d.document.texture);
+          return { ready: c.ready, scene: c.scene?.name, active: game.scenes.active?.name, drawings: ds.length, visible: ds.filter((d) => d.visible).length, pattern: tex.slice(0, 2), dims: [c.dimensions?.width, c.dimensions?.height], pivot: [c.stage?.pivot.x, c.stage?.pivot.y, c.stage?.scale.x], paused: game.paused };
+        })));
+        await viewer.screenshot({ path: `${process.env.FC_SHOT}-scene.png`, timeout: 120000 });
+      }
+    }
+    return `${String(imgs.length)} tokens; ${String(d.patterns)} patterned and ${String(d.outlined)} outlined rooms`;
   });
 
   await step("Events tab: a random event drawn, its players' line edited, run; the players get it", async () => {

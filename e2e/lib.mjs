@@ -30,7 +30,8 @@ export async function step(name, fn) {
 /** Run a scripted session: fresh game, GM + two players logged in, console open. */
 export async function session(title, body) {
   const dataDir = await mkdtemp(join(tmpdir(), "fc-e2e-"));
-  const browser = await chromium.launch({ headless: !HEADED });
+  // FC_CANVAS: software WebGL so a headless canvas can draw Scenes for screenshots.
+  const browser = await chromium.launch({ headless: !HEADED, ...(process.env.FC_CANVAS && { args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"] }) });
   let server;
   let failed = false;
   const startServer = async () => {
@@ -50,7 +51,9 @@ export async function session(title, body) {
   const login = async (userName) => {
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 950 } });
     ctx.on("page", (p) => p.on("dialog", (d) => d.accept()));
-    await ctx.addInitScript(() => localStorage.setItem("core.noCanvas", "true"));
+    // FC_CANVAS=<user> leaves that user's canvas on, for screenshots of Scenes.
+    if (process.env.FC_CANVAS !== userName) await ctx.addInitScript(() => localStorage.setItem("core.noCanvas", "true"));
+    else await ctx.addInitScript(() => localStorage.setItem("core.noCanvas", "false"));
     const page = await ctx.newPage();
     page.on("pageerror", (e) => log(`  [page error: ${userName}] ${e.message}`));
     await page.goto(`${FOUNDRY}/join`);

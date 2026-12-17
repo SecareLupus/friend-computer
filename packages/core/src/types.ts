@@ -1,3 +1,4 @@
+import type { DetailEntry, DetailTable } from "./details.js";
 import type { CharacterData, CharacterId, Clearance, Mbd, Skill, Stat, Wound } from "./character.js";
 import type { CombatChange, CombatState } from "./combat.js";
 import type { CreationTables, DraftPick } from "./creation.js";
@@ -108,6 +109,11 @@ export type ContentEvent = EventBase &
         /** The mission's phase and options (D22). */
         readonly type: "oracleAnswered";
         readonly entry: OracleEntry;
+      }
+    | {
+        /** An Alpha Complex detail drawn for the GM (M3.6). */
+        readonly type: "detailRolled";
+        readonly entry: DetailEntry;
       }
     | {
         readonly type: "assistUpdated";
@@ -359,6 +365,7 @@ export type Action =
   | (ActionBase & { readonly type: "reviewFloor"; readonly subsectorId: string })
   | (ActionBase & { readonly type: "prepareFloors" })
   | (ActionBase & { readonly type: "askOracle"; readonly question: string; readonly likelihood: Likelihood })
+  | (ActionBase & { readonly type: "rollDetail"; readonly table: DetailTable })
   // Beats (M3 Phase C). GM only.
   | (ActionBase & { readonly type: "generateBeats" })
   | (ActionBase & {
@@ -405,7 +412,7 @@ export type Action =
   | (ActionBase & { readonly type: "discardEvent"; readonly eventId: string })
   | (ActionBase & { readonly type: "stockFloor" })
   // NPCs (pp. 48–53). GM only.
-  | (ActionBase & { readonly type: "generateNpc"; readonly kind: "somebody" | "nobody"; readonly tables: NpcTables; readonly roomTypeId?: string; readonly name?: string; readonly roleId?: string })
+  | (ActionBase & { readonly type: "generateNpc"; readonly kind: "somebody" | "nobody"; readonly tables: NpcTables; readonly roomTypeId?: string; readonly name?: string; readonly roleId?: string; readonly bot?: boolean })
   | (ActionBase & { readonly type: "rerollNpcField"; readonly npcId: string; readonly field: NpcField; readonly tables: NpcTables })
   | (ActionBase & { readonly type: "editNpc"; readonly npcId: string; readonly patch: Partial<Omit<Npc, "id" | "kind" | "roleId" | "bot">> })
   | (ActionBase & { readonly type: "deleteNpc"; readonly npcId: string })
@@ -590,6 +597,8 @@ export type Action =
       readonly characterId: CharacterId;
       readonly source: "serviceGroup" | "secretSociety";
       readonly request: string;
+      /** From the menu: its usual price (M3.6). */
+      readonly typicalCost?: number;
     })
   | (ActionBase & { readonly type: "priceFavour"; readonly favourId: number; readonly cost: number })
   | (ActionBase & { readonly type: "refuseFavour"; readonly favourId: number; readonly reason?: string })

@@ -1,4 +1,4 @@
-import { CONSEQUENCES, type Consequence } from "@friend-computer/content";
+import { CONSEQUENCES, DETAIL_TABLES, type Consequence } from "@friend-computer/content";
 import {
   assistLevels,
   LIKELIHOOD_LABELS,
@@ -152,6 +152,25 @@ export function queuedCards(state: GameState, cards: readonly EventCard[], submi
       if (c.trigger) li.prepend(h("div", { class: "meta" }, `Prepared because of ${c.trigger.kind.replace(/_/g, " ")}. Stays queued until you run or discard it, or until ${TRIGGERS[c.trigger.kind].moot}.`));
       return li;
     }),
+  );
+}
+
+// --- Alpha Complex details (M3.6) ---------------------------------------------------------------------
+
+const detailUi = { table: DETAIL_TABLES[0]?.id ?? "" };
+
+export function detailPanel(state: GameState, submit: (a: Action) => void): HTMLElement {
+  const pick = h("select", { "aria-label": "Detail table" }, ...options(DETAIL_TABLES.map((t): [string, string] => [t.id, t.label]), detailUi.table));
+  pick.addEventListener("change", () => (detailUi.table = pick.value));
+  const roll = () => {
+    const table = DETAIL_TABLES.find((t) => t.id === detailUi.table);
+    if (table) submit({ type: "rollDetail", by: GM, table });
+  };
+  return h(
+    "div",
+    { class: "details-roller" },
+    h("div", { class: "actions" }, pick, h("button", { type: "button", onclick: roll }, "Roll a detail")),
+    h("ol", { class: "details", reversed: true }, ...[...state.details].reverse().slice(0, 5).map((d) => h("li", {}, h("strong", {}, `${d.label}: `), d.text))),
   );
 }
 

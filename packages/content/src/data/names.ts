@@ -1,8 +1,22 @@
-/** Clone first names for random Troubleshooters and NPCs. Ordinary names, our own list. */
+/** Clone first names for random Troubleshooters and NPCs. Ordinary names, our own list (M3.6: ~250). */
 export const FIRST_NAMES: readonly string[] = [
-  "Abe", "Ada", "Al", "Alma", "Amos", "Ana", "Ari", "Bea", "Ben", "Bev", "Bo", "Cal", "Cass", "Cy", "Dale", "Dana",
-  "Dee", "Dex", "Dot", "Ed", "Effie", "Eli", "Ema", "Faye", "Flo", "Gil", "Gus", "Hal", "Hank", "Ida", "Ike", "Ivy",
-  "Jan", "Jay", "Jo", "Kai", "Kit", "Lars", "Lee", "Liv", "Lou", "Mae", "Mal", "Max", "Mel", "Nan", "Ned", "Nia",
-  "Olaf", "Ora", "Pat", "Pip", "Quin", "Ray", "Rex", "Rita", "Ron", "Roz", "Sal", "Sam", "Sid", "Tam", "Ted", "Tess",
-  "Uma", "Val", "Vic", "Wes", "Wyn", "Yan", "Zed", "Zoe",
+  "Aaron", "Abby", "Abe", "Ada", "Adam", "Adele", "Agnes", "Aiden", "Aisha", "Al", "Alan", "Alba", "Alec", "Alex", "Alice", "Alma",
+  "Alvin", "Amir", "Amos", "Amy", "Ana", "Andy", "Anika", "Anton", "Ari", "Arlo", "Arun", "Asha", "Aston", "Ava", "Axel", "Barb",
+  "Basil", "Bea", "Beck", "Bella", "Ben", "Bert", "Beth", "Bev", "Bill", "Blair", "Bo", "Bram", "Bree", "Brent", "Brie", "Bruno",
+  "Bud", "Cade", "Cal", "Cara", "Carl", "Cass", "Cecil", "Chad", "Chen", "Chip", "Clara", "Clay", "Cleo", "Cliff", "Cora", "Cruz",
+  "Cy", "Dale", "Dan", "Dana", "Dara", "Dave", "Dawn", "Dean", "Dee", "Della", "Derek", "Dex", "Dina", "Dion", "Dirk", "Dora",
+  "Dot", "Doug", "Drew", "Duke", "Dyan", "Earl", "Ebba", "Ed", "Edie", "Effie", "Elba", "Eli", "Ella", "Elmo", "Elsa", "Ema",
+  "Emil", "Enzo", "Erin", "Esme", "Etta", "Evan", "Ezra", "Faye", "Fern", "Finn", "Fitz", "Flint", "Flo", "Fran", "Fred", "Gabe",
+  "Gail", "Gene", "Gia", "Gil", "Gina", "Glen", "Gus", "Gwen", "Hal", "Hana", "Hank", "Hans", "Hari", "Hazel", "Heidi", "Herb",
+  "Hilda", "Hugo", "Ida", "Iggy", "Ike", "Ilsa", "Imre", "Inez", "Ira", "Iris", "Isla", "Ivan", "Ivy", "Jack", "Jade", "Jake",
+  "Jan", "Jay", "Jean", "Jess", "Jill", "Jo", "Joel", "Joni", "Josh", "Jude", "June", "Kai", "Kara", "Karl", "Kate", "Keir",
+  "Ken", "Kira", "Kit", "Knut", "Kurt", "Lana", "Lars", "Lee", "Lena", "Leo", "Lev", "Lila", "Lina", "Lisa", "Liv", "Lola",
+  "Lorn", "Lou", "Luca", "Lucy", "Luis", "Lyle", "Mack", "Mae", "Maia", "Mal", "Mara", "Mark", "Mart", "Maud", "Max", "Mel",
+  "Mia", "Mick", "Mila", "Milo", "Mina", "Mira", "Moe", "Mona", "Nadia", "Nan", "Nate", "Ned", "Neil", "Nell", "Nia", "Nico",
+  "Nina", "Noel", "Nora", "Norm", "Obi", "Odin", "Olaf", "Olga", "Olly", "Omar", "Opal", "Ora", "Oren", "Otto", "Owen", "Paco",
+  "Pam", "Pat", "Paul", "Pearl", "Pete", "Phil", "Piet", "Pip", "Polly", "Quin", "Raj", "Ralf", "Ray", "Remy", "Rex", "Rhea",
+  "Rick", "Rio", "Rita", "Ron", "Rosa", "Ross", "Roz", "Rudy", "Ruth", "Sage", "Sal", "Sam", "Sara", "Saul", "Sean", "Seth",
+  "Shay", "Sid", "Silas", "Sven", "Tam", "Tara", "Ted", "Tess", "Theo", "Tia", "Tim", "Toby", "Tom", "Tony", "Troy", "Ugo",
+  "Uma", "Una", "Val", "Vera", "Vic", "Vin", "Vito", "Walt", "Wes", "Will", "Wren", "Wyn", "Xan", "Yan", "Yara", "Yuri",
+  "Yusuf", "Zack", "Zara", "Zed", "Zeke", "Zina", "Zoe",
 ];
