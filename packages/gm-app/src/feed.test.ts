@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { apply, assistLevels, blankCharacter, createGameState, type Action, type GameState } from "@friend-computer/core";
 import { Clock } from "./clock.js";
-import { ideas, quickStart, reports, topline } from "./feed.js";
+import { clock, feedModel, ideas, quickStart, reports, runCommand, topline } from "./feed.js";
+import { parseBridgeMessage, envelope } from "@friend-computer/core";
 import { randomTables } from "./run-view.js";
 
 const gm = { kind: "gm" } as const;
@@ -84,5 +85,49 @@ describe("Quick start", () => {
     const beat = s.mission!.beats![0]!;
     expect(reports(s, c, 0).find((r) => r.id === "beat")?.importance).toBe(30);
     expect(topline(reports(s, c, (beat.minutes + 3) * MIN)).map((r) => r.id)).toContain("beat");
+  });
+});
+
+describe("the feed model (M3.5)", () => {
+  const ctxFor = (get: () => GameState, set: (s: GameState) => void) => ({
+    state: get(),
+    submit: (a: Action) => {
+      const r = apply(get(), a);
+      if (r.ok) set(r.state);
+      return Promise.resolve(r.ok);
+    },
+    players: ["p1", "p2"],
+    rerender: () => undefined,
+    current: get,
+  });
+
+  it("is plain data: idea buttons are console commands (no content tables cross the bridge)", async () => {
+    let s = createGameState("m");
+    const ctx = ctxFor(() => s, (n) => (s = n));
+    const model = feedModel(s, clock, Date.now());
+    const qs = model.ideas.find((i) => i.id === "quickStart");
+    expect(qs?.buttons.map((b) => b.command?.name)).toEqual(["idea", "snooze", "dismiss"]);
+    expect(JSON.stringify(model)).not.toContain("roomTypes");
+    // It survives the bridge.
+    expect(parseBridgeMessage(JSON.parse(JSON.stringify(envelope({ type: "gmView", view: { state: s, feed: model, failures: [], itemEffects: {} } }))))).toMatchObject({ type: "gmView" });
+    // Running the idea command does what the console's button does.
+    expect(await runCommand(ctx, { name: "idea", id: "quickStart" })).toBe(true);
+    expect(s.mission).toBeDefined();
+    const after = feedModel(s, clock, Date.now());
+    expect(after.obligations.some((o) => o.id.startsWith("beat:") || o.id.startsWith("floor:"))).toBe(true);
+    expect(after.obligations.flatMap((o) => o.buttons).every((b) => b.action !== undefined)).toBe(true);
+  });
+
+  it("snooze and dismiss hide an idea from the model (shared by every view); unknown ideas fail", async () => {
+    let s = run(createGameState("n"), { type: "createRandomCharacters", by: gm, owners: ["p1"], style: "draft", tables: randomTables() });
+    const ctx = ctxFor(() => s, (n) => (s = n));
+    const now = Date.now();
+    const first = feedModel(s, clock, now).ideas[0]!;
+    await runCommand(ctx, { name: "snooze", id: first.id }, now);
+    expect(feedModel(s, clock, now).ideas.some((i) => i.id === first.id)).toBe(false);
+    expect(feedModel(s, clock, now + 11 * MIN).ideas.some((i) => i.id === first.id)).toBe(true);
+    await runCommand(ctx, { name: "dismiss", id: first.id }, now);
+    expect(feedModel(s, clock, now + 11 * MIN).ideas.some((i) => i.id === first.id)).toBe(false);
+    expect(await runCommand(ctx, { name: "idea", id: "nope" })).toBe(false);
   });
 });

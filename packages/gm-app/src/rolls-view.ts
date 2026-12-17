@@ -9,6 +9,7 @@ import {
   type Action,
   type Character,
   type GameState,
+  type ItemEffectView,
   type RollSession,
   type Skill,
   type Stat,
@@ -227,6 +228,18 @@ function rollCard(ctx: RollContext, r: RollSession): HTMLElement {
  * Declared items' effects (pp. 29, 37), for the GM to apply: the Success effect if the roll
  * meets the DIFF, the Treason effect if it fails. The current outcome is highlighted.
  */
+/** Declared gear effects for every roll in play, as data (the VTT's Rolls tab, M3.5). */
+export function itemEffectViews(state: GameState): Record<string, ItemEffectView[]> {
+  const out: Record<string, ItemEffectView[]> = {};
+  for (const r of state.rolls) {
+    const c = state.characters[r.characterId];
+    if (!c || r.gearIds.length === 0) continue;
+    const declared = [...c.gear, ...c.secret.treasonousGear].filter((g) => r.gearIds.includes(g.id));
+    out[String(r.id)] = itemEffects(declared).map((e) => ({ name: e.name, ...(e.success && { success: e.success }), ...(e.treason && { treason: e.treason }) }));
+  }
+  return out;
+}
+
 function effectLines(roller: Character | undefined, r: RollSession): HTMLElement[] {
   if (!roller) return [];
   const declared = [...roller.gear, ...roller.secret.treasonousGear].filter((g) => r.gearIds.includes(g.id));

@@ -74,6 +74,23 @@ declare global {
   }
   type ApplicationV2Class = new (options?: object) => ApplicationV2Instance;
 
+  /** V14 sidebar tabs (client/applications/sidebar). */
+  interface SidebarTabDescriptor {
+    readonly tooltip?: string;
+    readonly icon?: string;
+    readonly gmOnly?: boolean;
+    readonly documentName?: string;
+  }
+  interface AbstractSidebarTabInstance extends ApplicationV2Instance {
+    _canRender(options: object): boolean | undefined;
+    _replaceHTML(result: unknown, content: HTMLElement, options?: object): void;
+  }
+  interface AbstractSidebarTabClass {
+    new (options?: object): AbstractSidebarTabInstance;
+    tabName: string;
+    DEFAULT_OPTIONS: object;
+  }
+
   interface ActorSheetV2Instance extends ApplicationV2Instance {
     readonly document: FoundryActor;
     _prepareContext(options: object): Promise<Record<string, unknown>>;
@@ -105,6 +122,7 @@ declare global {
 
   const CONFIG: {
     queries: Record<string, (data: unknown, context: QueryContext) => unknown>;
+    ui: Record<string, unknown>;
     Actor: { dataModels: Record<string, TypeDataModelClass> };
   };
 
@@ -126,6 +144,7 @@ declare global {
 
   const ui: {
     notifications: { info(message: string): void; warn(message: string): void; error(message: string): void };
+    [app: string]: unknown;
   };
 
   const foundry: {
@@ -137,6 +156,7 @@ declare global {
         HandlebarsApplicationMixin(base: ActorSheetV2Class): ActorSheetV2Class;
       };
       sheets: { ActorSheetV2: ActorSheetV2Class };
+      sidebar: { AbstractSidebarTab: AbstractSidebarTabClass; Sidebar: { TABS: Record<string, SidebarTabDescriptor> } };
     };
     documents: {
       collections: { Actors: { registerSheet(scope: string, sheet: ActorSheetV2Class, options: object): void } };

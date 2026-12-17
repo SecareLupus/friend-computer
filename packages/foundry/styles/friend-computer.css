@@ -35,3 +35,39 @@
 .fc-roll-panel .fc-skills tr.fc-picking th { color: #c22; }
 .fc-roll-panel .fc-free { grid-template-columns: repeat(5, 1fr); }
 .fc-roll-panel .fc-muted { opacity: 0.75; margin: 0; }
+
+/* The GM's sidebar tab (M3.5). */
+.fc-gm-panel { padding: 0.4rem; overflow-y: auto; height: 100%; font-size: var(--font-size-13, 13px); }
+.fc-gm-panel h3 { margin: 0.6rem 0 0.2rem; font-size: 1em; border-bottom: 1px solid var(--color-border, #555); }
+.fc-gm-tabs { display: flex; flex-wrap: wrap; gap: 0.2rem; margin-bottom: 0.4rem; }
+.fc-gm-tabs button { flex: 1 1 auto; width: auto; }
+.fc-gm-tabs button.fc-active { font-weight: bold; outline: 1px solid var(--color-warm-2, #ff6400); }
+.fc-gm-panel ul { list-style: none; padding: 0; margin: 0.2rem 0; }
+.fc-gm-panel li { margin: 0.3rem 0; }
+.fc-gm-panel .fc-topline li { font-weight: bold; }
+.fc-gm-panel .fc-obligation, .fc-gm-panel .fc-idea { border-left: 3px solid var(--color-warm-2, #ff6400); padding-left: 0.4rem; }
+.fc-gm-panel .fc-idea { border-left-color: #3a8; }
+.fc-gm-panel .fc-actions { display: flex; flex-wrap: wrap; gap: 0.2rem; margin-top: 0.2rem; }
+.fc-gm-panel .fc-actions button { width: auto; flex: 0 1 auto; line-height: 1.4; }
+.fc-gm-panel button.fc-primary { font-weight: bold; }
+.fc-gm-panel .fc-dial table { width: 100%; }
+.fc-gm-panel .fc-level.fc-lead { color: #c84; } .fc-gm-panel .fc-level.fc-help { color: #4a8; }
+#sidebar-tabs .notification-pip.active[data-count]:not([data-count=""])::after { content: attr(data-count); font-size: 9px; }
+
+.fc-gm-panel label { display: block; margin: 0.15rem 0; }
+.fc-gm-panel label input[type=text], .fc-gm-panel label select { width: 100%; }
+.fc-gm-panel input[type=number] { width: 3.5em; }
+.fc-gm-panel .fc-roll, .fc-gm-panel .fc-request-card { border-left: 3px solid #48c; padding-left: 0.4rem; }
+.fc-gm-panel .fc-die { display: inline-block; min-width: 1.2em; text-align: center; border: 1px solid #777; border-radius: 3px; margin-right: 1px; }
+.fc-gm-panel .fc-die.fc-hit { background: #2a5; color: #fff; }
+.fc-gm-panel .fc-die.fc-computer { border-color: #c33; }
+.fc-gm-panel .fc-attention { color: #e55; font-weight: bold; }
+.fc-gm-panel tr.fc-suggested td { font-weight: bold; }
+.fc-gm-panel .fc-failure table { width: 100%; }
+
+.fc-gm-panel textarea { width: 100%; }
+.fc-gm-panel .fc-event, .fc-gm-panel .fc-member { border-left: 3px solid #a6c; padding-left: 0.4rem; }
+.fc-gm-panel .fc-beat.fc-done { opacity: 0.55; }
+.fc-gm-panel .fc-beat.fc-current { border-left: 3px solid var(--color-warm-2, #ff6400); padding-left: 0.4rem; }
+.fc-gm-panel .fc-subsectors li.fc-current { font-weight: bold; }
+.fc-gm-panel label.fc-inline { display: inline-block; margin-right: 0.4rem; }

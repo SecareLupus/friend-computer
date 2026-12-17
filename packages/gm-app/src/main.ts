@@ -18,13 +18,13 @@ import { sectorPanel } from "./map-view.js";
 import { missionPanel } from "./mission-view.js";
 import { npcPanel } from "./npc-view.js";
 import { eventsPanel } from "./events-view.js";
-import { clock, feedPanel, hintsFor, type FeedContext } from "./feed.js";
+import { clock, feedModel, feedPanel, hintsFor, runCommand, type FeedContext } from "./feed.js";
 import { beatsPanel } from "./beats-view.js";
-import { consequencePanel, noteFailures, oraclePanel, queuedCards, queuedFor } from "./rulings-view.js";
+import { consequencePanel, failureViews, noteFailures, oraclePanel, queuedCards, queuedFor } from "./rulings-view.js";
 import { assistLevels } from "@friend-computer/core";
 import { debriefPanel } from "./debrief-view.js";
 import { characterControls, characterStatus, combatPanel, requestCards, type PlayContext } from "./play-view.js";
-import { prefillRequest, requestForm, rollCards } from "./rolls-view.js";
+import { itemEffectViews, prefillRequest, requestForm, rollCards } from "./rolls-view.js";
 import { ServerLink } from "./server-link.js";
 
 /**
@@ -65,6 +65,10 @@ const vtt = (() => {
     onStatus: (s) => {
       status.textContent = s === "connected" ? `Connected to ${origin}.` : s === "waiting" ? `Connecting to ${origin}…` : "VTT window closed.";
       if (s === "connected" && state) bridge.sendMirror(projectMirror(state, playerIds()));
+      if (s === "connected") sendGmView();
+    },
+    onCommand: (command) => {
+      if (state) void runCommand(feedContext(state), command);
     },
     onUsers: (list) => {
       users = list;
@@ -100,7 +104,13 @@ const link = new ServerLink({
 // Time-based ideas (lulls, spotlight, the session clock) need a redraw now and then.
 setInterval(() => {
   if (state) $("#feed").replaceChildren(feedPanel(feedContext(state)));
+  sendGmView();
 }, 30000);
+
+/** The GM's VTT client gets the whole state and the feed, to run play from there (M3.5). */
+function sendGmView(): void {
+  if (state) vtt?.sendGmView({ state, feed: feedModel(state, clock, Date.now()), failures: failureViews(state), itemEffects: itemEffectViews(state) });
+}
 // Actions from Foundry arrive already stamped by the GM's Foundry client (adapter rule 1).
 vtt?.connect((action) => link.submit(action));
 
@@ -137,6 +147,7 @@ function render(): void {
   renderRolls(state);
   renderDrafts(state);
   renderPlay(state);
+  sendGmView();
 }
 
 function playContext(s: GameState): PlayContext {

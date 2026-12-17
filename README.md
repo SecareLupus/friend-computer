@@ -78,6 +78,18 @@ you've built nothing there, **helps** once you have, and stays **quiet** when yo
   spotlight.
 - **State:** the most important facts on top, the rest one click away.
 
+**Running play from Foundry:** the GM gets a Friend Computer tab in Foundry's sidebar,
+hidden from players. Prepare in the console, then play from the tab. It has these tabs:
+- **Feed:** obligations, ideas, reports and assist levels.
+- **Rolls:** request rolls and run them through; accusations, powers and favours.
+- **Rulings:** consequence tables and the oracle.
+- **Events:** draw, edit and run events.
+- **Beats:** advance through the mission.
+- **Team:** wounds, Moxie, flags and XP; deliver objectives.
+- **Map:** move the team; show secrets.
+
+The console must stay open, because it is the engine.
+
 Everything can also be **built by hand**:
 - a blank mission, section by section and objective by objective (with bait notes);
 - events written and placed on the map, or kept to run whenever;

@@ -12,6 +12,10 @@ import {
   TRIGGERS,
   type Action,
   type Area,
+  type ConsoleCommand,
+  type FeedButton,
+  type FeedItem,
+  type FeedModel,
   type GameState,
   type Level,
 } from "@friend-computer/core";
@@ -21,7 +25,7 @@ import { floorSvg, mapTables } from "./map-view.js";
 import { generateAction } from "./mission-view.js";
 import { randomTables } from "./run-view.js";
 import { npcTables } from "./npc-view.js";
-import { queuedCards } from "./rulings-view.js";
+import { doneWithFailure, queuedCards } from "./rulings-view.js";
 import { beatTiming } from "./beats-view.js";
 
 /**
@@ -167,12 +171,88 @@ export function reports(state: GameState, clock: Clock, now: number): Report[] {
 
 export const topline = (all: readonly Report[]) => all.filter((r) => r.importance >= TOPLINE_MIN).slice(0, TOPLINE_MAX);
 
-// --- view ---------------------------------------------------------------------------------------------
+// --- the model (M3.5): plain data both the console and the VTT render -------------------------------
 
-/** Dismissed and snoozed ideas, for this console session. */
+/** Dismissed and snoozed ideas, for this console session; shared with the VTT through commands. */
 const hidden = new Map<string, number>();
 const SNOOZE_MS = 10 * 60000;
 export const clock = new Clock(Date.now());
+
+const visible = (i: { id: string }, now: number) => (hidden.get(i.id) ?? 0) <= now;
+
+const ideaItem = (i: Idea): FeedItem => ({
+  id: i.id,
+  area: i.area,
+  text: i.text,
+  buttons: [
+    { label: i.button, primary: true, command: { name: "idea", id: i.id } },
+    { label: "Snooze", command: { name: "snooze", id: i.id } },
+    { label: "Dismiss", command: { name: "dismiss", id: i.id } },
+  ],
+});
+
+/** The feed as data: obligations, ideas (Lead), hints (Help), the topline and every report. */
+export function feedModel(state: GameState, c: Clock, now: number): FeedModel {
+  const levels = assistLevels(state);
+  const obligations: FeedItem[] = [];
+  // The next beat's prepared content: made ready when the GM advances (D24).
+  const m = state.mission;
+  const upcoming = m?.beats?.[(m.currentBeat ?? 0) + 1];
+  if (upcoming?.prepared !== undefined) {
+    const gm = upcoming.prepared.gm;
+    obligations.push({
+      id: `beat:${upcoming.id}`,
+      area: "pacing",
+      title: `Next beat: ${upcoming.title}`,
+      text: `has "${upcoming.prepared.title}" prepared: ${gm.slice(0, 140)}${gm.length > 140 ? "…" : ""} Made ready when you advance.`,
+      buttons: [
+        { label: "Advance now", primary: true, action: { type: "advanceBeat", by: GM } },
+        { label: "Re-roll it", action: { type: "prepareBeat", by: GM, beatId: upcoming.id } },
+        { label: "Clear", action: { type: "editBeat", by: GM, beatId: upcoming.id, clearPrepared: true } },
+      ],
+    });
+  }
+  // Trigger events queued for areas at Lead (they stay until moot).
+  for (const q of state.events.queued) {
+    if (!q.trigger || levels[TRIGGERS[q.trigger.kind].area] !== "lead") continue;
+    obligations.push({
+      id: `event:${q.id}`,
+      area: TRIGGERS[q.trigger.kind].area,
+      title: q.title,
+      text: `${q.gm} (Prepared because of ${q.trigger.kind.replace(/_/g, " ")}; stays until you run or discard it, or until ${TRIGGERS[q.trigger.kind].moot}.)`,
+      buttons: [
+        { label: "Run it", primary: true, action: { type: "runEvent", by: GM, eventId: q.id } },
+        { label: "Re-roll", action: { type: "rerollEvent", by: GM, eventId: q.id } },
+        { label: "Discard", action: { type: "discardEvent", by: GM, eventId: q.id } },
+      ],
+    });
+  }
+  for (const o of floorObligations(state)) {
+    obligations.push({
+      id: `floor:${o.subsectorId}`,
+      area: "sector",
+      title: `${o.name} is ready`,
+      text: `(next stop via ${o.via}). Used as it is when the team goes there.`,
+      buttons: [
+        { label: "Looks good", action: { type: "reviewFloor", by: GM, subsectorId: o.subsectorId } },
+        { label: "Re-roll it", action: { type: "rerollFloor", by: GM, subsectorId: o.subsectorId } },
+      ],
+    });
+  }
+  const all = ideas(state, c, now).filter((i) => visible(i, now));
+  const reportList = reports(state, c, now);
+  return {
+    levels,
+    auto: Object.fromEntries(AREAS.map((a) => [a, autoLevel(state, a)])) as Record<Area, Level>,
+    obligations,
+    ideas: all.filter((i) => levels[i.area] === "lead").map(ideaItem),
+    hints: all.filter((i) => levels[i.area] === "help").map(ideaItem),
+    topline: topline(reportList),
+    reports: reportList,
+  };
+}
+
+// --- console commands -----------------------------------------------------------------------------------
 
 export interface FeedContext {
   readonly state: GameState;
@@ -199,32 +279,57 @@ export async function quickStart(ctx: FeedContext): Promise<void> {
   }
 }
 
-function ideaRow(ctx: FeedContext, idea: Idea): HTMLElement {
-  const run = () => (idea.action === "quickStart" ? void quickStart(ctx) : void ctx.submit(idea.action));
-  return h(
-    "li",
-    { class: "idea", "data-idea": idea.id },
-    h("span", {}, `${idea.text} `),
-    h("button", { type: "button", class: "primary", onclick: run }, idea.button),
-    h("button", { type: "button", title: "Hide for 10 minutes", onclick: () => (hidden.set(idea.id, Date.now() + SNOOZE_MS), ctx.rerender()) }, "Snooze"),
-    h("button", { type: "button", onclick: () => (hidden.set(idea.id, Infinity), ctx.rerender()) }, "Dismiss"),
-  );
+/** Run a console command, from the console's own buttons or from the VTT. */
+export async function runCommand(ctx: FeedContext, command: ConsoleCommand, now = Date.now()): Promise<boolean> {
+  switch (command.name) {
+    case "snooze":
+      hidden.set(command.id, now + SNOOZE_MS);
+      ctx.rerender();
+      return true;
+    case "dismiss":
+      hidden.set(command.id, Infinity);
+      ctx.rerender();
+      return true;
+    case "failureDone":
+      doneWithFailure(Number(command.id));
+      ctx.rerender();
+      return true;
+    case "idea": {
+      // Recomputed now: the idea carries content tables the VTT never sees.
+      const idea = ideas(ctx.current(), clock, now).find((i) => i.id === command.id);
+      if (!idea) return false;
+      if (idea.action === "quickStart") {
+        await quickStart(ctx);
+        return true;
+      }
+      return ctx.submit(idea.action);
+    }
+  }
 }
 
-const visible = (i: Idea, now: number) => (hidden.get(i.id) ?? 0) <= now;
+// --- the console's view ---------------------------------------------------------------------------------
+
+function button(ctx: FeedContext, b: FeedButton): HTMLElement {
+  const onclick = () => {
+    if (b.command) void runCommand(ctx, b.command);
+    else if (b.action) void ctx.submit(b.action);
+  };
+  return h("button", { type: "button", ...(b.primary === true && { class: "primary" }), ...(b.label === "Snooze" && { title: "Hide for 10 minutes" }), onclick }, b.label);
+}
+
+const ideaRow = (ctx: FeedContext, i: FeedItem): HTMLElement => h("li", { class: "idea", "data-idea": i.id }, h("span", {}, `${i.text} `), ...i.buttons.map((b) => button(ctx, b)));
 
 /** Ideas for an area at Help, shown inside that area's panel. */
 export function hintsFor(ctx: FeedContext, area: Area, now = Date.now()): HTMLElement | "" {
-  if (assistLevels(ctx.state)[area] !== "help") return "";
-  const list = ideas(ctx.state, clock, now).filter((i) => i.area === area && visible(i, now));
+  const list = feedModel(ctx.state, clock, now).hints.filter((i) => i.area === area);
   return list.length > 0 ? h("ul", { class: "hints" }, ...list.map((i) => ideaRow(ctx, i))) : "";
 }
 
-function dial(ctx: FeedContext): HTMLElement {
-  const levels = assistLevels(ctx.state);
+function dial(ctx: FeedContext, model: FeedModel): HTMLElement {
+  const levels = model.levels;
   const a = ctx.state.assist;
   const rows = AREAS.map((area) => {
-    const pin = h("select", { "aria-label": `${AREA_LABELS[area]} assist` }, ...options([["", `Auto (${LEVEL_LABELS[autoLevel(ctx.state, area)]})`], ...LEVELS.map((l): [string, string] => [l, LEVEL_LABELS[l]])], a.pins[area] ?? ""));
+    const pin = h("select", { "aria-label": `${AREA_LABELS[area]} assist` }, ...options([["", `Auto (${LEVEL_LABELS[model.auto[area]]})`], ...LEVELS.map((l): [string, string] => [l, LEVEL_LABELS[l]])], a.pins[area] ?? ""));
     pin.addEventListener("change", () => void ctx.submit({ type: "setAssist", by: GM, area, pin: pin.value === "" ? null : (pin.value as Level) }));
     const got = h("input", { type: "checkbox", checked: a.settled.includes(area), "aria-label": `${AREA_LABELS[area]}: I've got this` });
     got.addEventListener("change", () => void ctx.submit({ type: "setAssist", by: GM, area, settled: got.checked }));
@@ -253,78 +358,48 @@ let reportsOpen = false;
 
 export function feedPanel(ctx: FeedContext, now = Date.now()): HTMLElement {
   const s = ctx.state;
-  const levels = assistLevels(s);
-  // Obligations.
-  const floors = floorObligations(s).map((o) => {
-    const floor = s.sector?.subsectors.find((x) => x.id === o.subsectorId)?.floor;
-    return h(
-      "li",
-      { class: "obligation", "data-obligation": `floor:${o.subsectorId}` },
-      h("div", {}, h("strong", {}, `${o.name} is ready`), ` (next stop via ${o.via}). Used as it is when the team goes there.`),
-      h(
-        "div",
-        { class: "actions" },
-        h("button", { type: "button", onclick: () => void ctx.submit({ type: "reviewFloor", by: GM, subsectorId: o.subsectorId }) }, "Looks good"),
-        h("button", { type: "button", onclick: () => void ctx.submit({ type: "rerollFloor", by: GM, subsectorId: o.subsectorId }) }, "Re-roll it"),
-      ),
-      floor ? h("details", {}, h("summary", {}, "Preview"), h("div", { class: "floor-host small" }, floorSvg(floor))) : "",
-    );
+  const model = feedModel(s, clock, now);
+  const ob = (prefix: string) => model.obligations.filter((o) => o.id.startsWith(prefix));
+  const plain = (o: FeedItem, extra: HTMLElement | "" = "") =>
+    h("li", { class: "obligation", "data-obligation": o.id }, h("div", {}, h("strong", {}, o.title ?? ""), ` ${o.text}`), h("div", { class: "actions" }, ...o.buttons.map((b) => button(ctx, b))), extra);
+  const beats = ob("beat:").map((o) => plain(o));
+  const floors = ob("floor:").map((o) => {
+    const floor = s.sector?.subsectors.find((x) => x.id === o.id.slice("floor:".length))?.floor;
+    return plain(o, floor ? h("details", {}, h("summary", {}, "Preview"), h("div", { class: "floor-host small" }, floorSvg(floor))) : "");
   });
-  // The next beat's prepared content: made ready when the GM advances (D24).
-  const m = s.mission;
-  const upcoming = m?.beats?.[(m.currentBeat ?? 0) + 1];
-  const beatObligation =
-    upcoming?.prepared !== undefined
-      ? h(
-          "li",
-          { class: "obligation", "data-obligation": `beat:${upcoming.id}` },
-          h("div", {}, h("strong", {}, `Next beat: ${upcoming.title}`), ` has "${upcoming.prepared.title}" prepared: ${upcoming.prepared.gm.slice(0, 140)}${upcoming.prepared.gm.length > 140 ? "…" : ""} Made ready when you advance.`),
-          h(
-            "div",
-            { class: "actions" },
-            h("button", { type: "button", class: "primary", onclick: () => void ctx.submit({ type: "advanceBeat", by: GM }) }, "Advance now"),
-            h("button", { type: "button", onclick: () => void ctx.submit({ type: "prepareBeat", by: GM, beatId: upcoming.id }) }, "Re-roll it"),
-            h("button", { type: "button", onclick: () => void ctx.submit({ type: "editBeat", by: GM, beatId: upcoming.id, clearPrepared: true }) }, "Clear"),
-          ),
-        )
-      : undefined;
-  // Trigger events queued for areas at Lead are obligations too (they stay until moot).
-  const queued = s.events.queued.filter((q) => q.trigger && levels[TRIGGERS[q.trigger.kind].area] === "lead");
-  const queuedList = queuedCards(s, queued, (a) => void ctx.submit(a));
-  // Ideas: Lead areas only.
-  const ideaList = ideas(s, clock, now).filter((i) => levels[i.area] === "lead" && visible(i, now));
-  // Reports.
-  const all = reports(s, clock, now);
-  const top = topline(all);
+  // Queued events get the full card here (edit the text, pick the recipient).
+  const queuedIds = new Set(ob("event:").map((o) => o.id.slice("event:".length)));
+  const queuedList = queuedCards(s, s.events.queued.filter((q) => queuedIds.has(q.id)), (a) => void ctx.submit(a));
+  const all = model.reports;
   return h(
     "div",
     {},
-    dial(ctx),
+    dial(ctx, model),
     h("div", { class: "lanes" },
       h(
         "section",
         { class: "lane obligations" },
-        h("h3", {}, `Obligations (${String(floors.length + queued.length + (beatObligation ? 1 : 0))})`),
-        beatObligation ? h("ul", {}, beatObligation) : "",
+        h("h3", {}, `Obligations (${String(model.obligations.length)})`),
+        beats.length > 0 ? h("ul", {}, ...beats) : "",
         queuedList,
         floors.length > 0 ? h("ul", {}, ...floors) : "",
-        floors.length + queued.length === 0 && !beatObligation ? h("p", { class: "meta" }, "Nothing prepared is waiting for you.") : "",
+        model.obligations.length === 0 ? h("p", { class: "meta" }, "Nothing prepared is waiting for you.") : "",
       ),
-      h("section", { class: "lane ideas" }, h("h3", {}, `Ideas (${String(ideaList.length)})`), ideaList.length > 0 ? h("ul", {}, ...ideaList.map((i) => ideaRow(ctx, i))) : h("p", { class: "meta" }, "No ideas right now. Areas at Help show theirs in their own panel.")),
+      h("section", { class: "lane ideas" }, h("h3", {}, `Ideas (${String(model.ideas.length)})`), model.ideas.length > 0 ? h("ul", {}, ...model.ideas.map((i) => ideaRow(ctx, i))) : h("p", { class: "meta" }, "No ideas right now. Areas at Help show theirs in their own panel.")),
       h(
         "section",
         { class: "lane reports" },
         h("h3", {}, "State"),
-        top.length > 0 ? h("ul", { class: "topline" }, ...top.map((r) => h("li", { "data-report": r.id }, r.text))) : h("p", { class: "meta" }, "Nothing urgent."),
+        model.topline.length > 0 ? h("ul", { class: "topline" }, ...model.topline.map((r) => h("li", { "data-report": r.id }, r.text))) : h("p", { class: "meta" }, "Nothing urgent."),
         (() => {
           const d = h(
-          "details",
-          { open: reportsOpen },
-          h("summary", {}, `All reports (${String(all.length)})`),
-          ...AREAS.map((area) => {
-            const mine = all.filter((r) => r.area === area);
-            return mine.length > 0 ? h("div", {}, h("strong", {}, AREA_LABELS[area]), h("ul", {}, ...mine.map((r) => h("li", { "data-report": r.id }, r.text)))) : "";
-          }),
+            "details",
+            { open: reportsOpen },
+            h("summary", {}, `All reports (${String(all.length)})`),
+            ...AREAS.map((area) => {
+              const mine = all.filter((r) => r.area === area);
+              return mine.length > 0 ? h("div", {}, h("strong", {}, AREA_LABELS[area]), h("ul", {}, ...mine.map((r) => h("li", { "data-report": r.id }, r.text)))) : "";
+            }),
           );
           d.addEventListener("toggle", () => (reportsOpen = d.open));
           return d;

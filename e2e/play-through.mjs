@@ -377,6 +377,14 @@ try {
   // --- GM assist feed (M3 Phase A) ---------------------------------------------------------------
   await step("the feed: the team's next floors are prepared as obligations; 'Looks good' clears one", async () => {
     const obligations = popup.locator("#feed li.obligation");
+    // Prepared floors are the team's unvisited next stops; a dead-end subsector has none, so move on until one has.
+    for (let i = 0; i < 6 && !(await obligations.first().isVisible().catch(() => false)); i++) {
+      await popup.waitForTimeout(1500);
+      if (await obligations.first().isVisible().catch(() => false)) break;
+      const go = popup.locator("#sector ul.subsectors li button", { hasText: "Team goes here" }).nth(i % 2);
+      if ((await go.count()) === 0) break;
+      await go.click();
+    }
     await obligations.first().waitFor({ timeout: 10000 });
     const before = await obligations.count();
     const first = await obligations.first().locator("strong").innerText();

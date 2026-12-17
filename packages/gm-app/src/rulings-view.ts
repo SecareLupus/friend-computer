@@ -8,6 +8,7 @@ import {
   type Area,
   type CharacterId,
   type EventCard,
+  type FailureView,
   type GameEvent,
   type GameState,
   type Likelihood,
@@ -19,25 +20,8 @@ import { eventCard } from "./events-view.js";
 
 const GM = { kind: "gm" } as const;
 
-// --- Difficulty -----------------------------------------------------------------------------------------
-
-/** The book's ladder (p27). */
-export const DIFFICULTY_LADDER: readonly [number, string][] = [
-  [1, "Easy"],
-  [2, "Average"],
-  [3, "Hard"],
-  [4, "Very Hard"],
-  [5, "No Seriously This Is Super Hard"],
-];
-
-/**
- * A Difficulty giving about even odds for this NODE: each die succeeds on a 5 or 6, so about
- * a third of the dice (NODE plus the Computer die) come up. Ours; the GM can change it.
- */
-export function evenOdds(node: number): number {
-  const dice = Math.max(0, node) + 1;
-  return Math.min(5, Math.max(1, Math.round(dice / 3)));
-}
+// The Difficulty ladder and even odds live in core (the VTT panel uses them too).
+export { DIFFICULTY_LADDER, evenOdds } from "@friend-computer/core";
 
 // --- consequences ---------------------------------------------------------------------------------------
 
@@ -83,6 +67,29 @@ export function consequenceAction(c: Consequence, characterId: CharacterId, reas
     case "correction":
       return { type: "applyCorrection", by: GM, characterId, correction: e.correction, ...(e.correction === "fine" && { amount: 50 }) };
   }
+}
+
+/** The failures as data, for the VTT's Rulings tab (M3.5). */
+export function failureViews(state: GameState): FailureView[] {
+  const mark = assistLevels(state).rulings !== "quiet";
+  return failures
+    .filter((f) => state.characters[f.characterId])
+    .slice(0, 3)
+    .map((f) => {
+      const picks = mark ? suggested(f.rollId, f.missing) : new Set<string>();
+      return {
+        ...f,
+        rows: CONSEQUENCES.map((row) => {
+          const action = consequenceAction(row, f.characterId, `consequence of roll #${String(f.rollId)}`);
+          return { id: row.id, label: row.label, suggested: picks.has(row.id), ...(action && { action }) };
+        }),
+      };
+    });
+}
+
+export function doneWithFailure(rollId: number): void {
+  const i = failures.findIndex((f) => f.rollId === rollId);
+  if (i >= 0) failures.splice(i, 1);
 }
 
 export function consequencePanel(state: GameState, submit: (a: Action) => void, rerender: () => void): HTMLElement | "" {
