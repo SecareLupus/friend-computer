@@ -319,3 +319,15 @@ building browser-only storage that would later be replaced.
   can be grid-edited.
 - The standalone app for in-person play moves to M4. A Foundry GM sidebar is on the todo
   list.
+
+## D25 — In-person play (M4 inputs) and the Foundry GM feed first
+
+Rulings so far, ahead of the M4 plan:
+- **Paper first, phones optional.** A table must be able to play fully with paper and
+  pencil: the GM runs the console and players need nothing. Players who want to can open
+  a phone view with their sheet, their private secrets and roll prompts.
+- **Physical dice.** At the table players roll real dice. The GM, or the player's phone,
+  enters the results; the engine does not roll for them.
+- **Sequencing.** M3.5 (running play from Foundry) comes before M4. Foundry should be as
+  close to standalone-useful as it can be for play, without moving the engine into it:
+  play happens in Foundry, preparation stays in the console.
