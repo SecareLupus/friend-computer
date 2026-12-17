@@ -1,4 +1,8 @@
 import { fullName, type Mirror, type PlayerView, type PublicCharacter } from "@friend-computer/core";
+import { SYSTEM_ID } from "./constants.js";
+
+/** A Troubleshooter's token badge: their clearance colour (M3.6; files generated from core). */
+export const tokenPath = (c: Pick<PublicCharacter, "clearance">) => `systems/${SYSTEM_ID}/assets/tokens/${c.clearance}.svg`;
 
 /**
  * Pure planning for the Foundry mirror (D9). The GM's client turns each `Mirror` into
@@ -12,6 +16,8 @@ export interface ActorState {
   readonly characterId: string;
   readonly json: string;
   readonly ownership: Readonly<Record<string, number>>;
+  /** The actor's image; left out, it is not compared. */
+  readonly img?: string;
 }
 
 export interface ActorWrite {
@@ -19,6 +25,7 @@ export interface ActorWrite {
   readonly characterId: string;
   readonly json: string;
   readonly ownership: Record<string, number>;
+  readonly img: string;
 }
 
 export interface SyncPlan {
@@ -49,10 +56,10 @@ export function planActorSync(
   const create: ActorWrite[] = [];
   const update: (ActorWrite & { actorId: string })[] = [];
   for (const c of characters) {
-    const write: ActorWrite = { name: fullName(c), characterId: c.id, json: JSON.stringify(c), ownership: ownershipFor(c) };
+    const write: ActorWrite = { name: fullName(c), characterId: c.id, json: JSON.stringify(c), ownership: ownershipFor(c), img: tokenPath(c) };
     const actor = byCharacter.get(c.id);
     if (!actor) create.push(write);
-    else if (actor.name !== write.name || actor.json !== write.json || !sameOwnership(actor.ownership, write.ownership, ignore)) {
+    else if (actor.name !== write.name || actor.json !== write.json || (actor.img !== undefined && actor.img !== write.img) || !sameOwnership(actor.ownership, write.ownership, ignore)) {
       update.push({ ...write, actorId: actor.id });
     }
   }

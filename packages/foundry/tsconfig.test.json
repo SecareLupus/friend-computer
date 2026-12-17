@@ -4,7 +4,10 @@
     "composite": false,
     "noEmit": true,
     "declaration": false,
-    "emitDeclarationOnly": false
+    "emitDeclarationOnly": false,
+    "types": [
+      "node"
+    ]
   },
   "include": [
     "src"

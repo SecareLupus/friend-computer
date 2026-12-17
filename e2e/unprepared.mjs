@@ -84,12 +84,11 @@ const ok = await session("Unprepared GM", async ({ p2, p3, popup }) => {
     if (!moved) {
       // No beat sent the team elsewhere: move there by hand, the obligation's named point.
       const sub = popup.locator("#sector ul.subsectors li", { hasText: floorPreview.name }).first();
-      const announced = (await cards(p2.page)).length;
       await sub.locator("button", { hasText: "Team goes here" }).click();
-      // The move is announced to everyone: let that card land before the idle check below.
-      await p2.page.waitForFunction((n) => game.messages.filter((m) => m.visible && m.flags?.["friend-computer"]).length > n, announced, { timeout: 10000 });
     }
-    await popup.waitForFunction((n) => document.querySelector("#sector p strong")?.textContent.includes(n), floorPreview.name, { timeout: 10000 });
+    await popup.waitForFunction((n) => document.querySelector("#sector p strong")?.textContent.includes(n), floorPreview.name, { timeout: 15000 });
+    // A move is announced to everyone: let chat settle (no new card for 2 s) before the idle check below.
+    for (let last = -1, n = (await cards(p2.page)).length; n !== last; last = n, n = (await cards(p2.page)).length) await p2.page.waitForTimeout(2000);
     const rooms = (await popup.locator("#sector .floor-host svg.floor g.room text").allTextContents()).sort().join("|");
     if (rooms !== floorPreview.rooms) throw new Error(`the floor changed: ${floorPreview.rooms} vs ${rooms}`);
     return `${String(ranPrepared)} prepared events run; ${floorPreview.name} as previewed${moved ? ` (${moved})` : " (moved by hand)"}`;

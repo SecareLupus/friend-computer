@@ -6,6 +6,7 @@ import type { Mission, MissionPack } from "./mission.js";
 import type { Npc } from "./npc.js";
 import { FIRST_EVENTS, type EventsState } from "./event.js";
 import { FIRST_ASSIST, type AssistState } from "./assist.js";
+import type { DetailEntry } from "./details.js";
 import type { OracleEntry } from "./oracle.js";
 import type { DebriefState, RunSummary } from "./debrief.js";
 import { FIRST_RUN, type RunState } from "./run.js";
@@ -14,7 +15,7 @@ import type { RollSession } from "./roll.js";
 import { seedRng, type RngState } from "./rng.js";
 import type { ContentEventType, Draft, DraftId, EventId } from "./types.js";
 
-export const SCHEMA_VERSION = 10;
+export const SCHEMA_VERSION = 11;
 
 /** All engine state. Plain data: JSON-serialisable, never mutated in place. */
 export interface GameState {
@@ -50,6 +51,8 @@ export interface GameState {
   readonly assist: AssistState;
   /** The GM's oracle questions, newest last (GM-only). */
   readonly oracle: readonly OracleEntry[];
+  /** Alpha Complex details drawn by the GM, newest last (GM-only, M3.6). */
+  readonly details: readonly DetailEntry[];
   /** VTT options (M3 Phase D): GMs who draw their own maps turn scene management off. */
   readonly vtt: { readonly manageScenes: boolean };
   /** The fight in progress, if any (p32). */
@@ -91,6 +94,7 @@ export function createGameState(seed: string): GameState {
     events: FIRST_EVENTS,
     assist: FIRST_ASSIST,
     oracle: [],
+    details: [],
     vtt: { manageScenes: true },
   };
 }
@@ -152,5 +156,7 @@ export function migrateState(raw: unknown): GameState | string {
   if (s.schemaVersion === 8) s = { ...s, schemaVersion: 9, events: { queued: [], ...(s.events as Record<string, unknown>) }, oracle: [] };
   // v9 → v10 (M3 Phase D): VTT options.
   if (s.schemaVersion === 9) s = { ...s, schemaVersion: 10, vtt: { manageScenes: true } };
+  // v10 → v11 (M3.6): Alpha Complex details.
+  if (s.schemaVersion === 10) s = { ...s, schemaVersion: 11, details: [] };
   return s as unknown as GameState;
 }

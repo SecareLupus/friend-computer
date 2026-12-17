@@ -1,4 +1,4 @@
-import { floorWalls, SQUARE_METRES, type PlacedFloor, type PublicMap } from "@friend-computer/core";
+import { floorWalls, HALL_COLOUR, roomStyle, SQUARE_METRES, type PlacedFloor, type PublicMap } from "@friend-computer/core";
 import { SYSTEM_ID } from "./constants.js";
 
 /**
@@ -17,6 +17,10 @@ const WALL = { NONE: 0, DOOR: 1, SECRET: 2 } as const;
 const DOOR_STATE = { CLOSED: 0, LOCKED: 2 } as const;
 const FILL_SOLID = 1;
 const FILL_NONE = 0;
+const FILL_PATTERN = 2;
+
+/** Pattern textures shipped with the system (generated from core, M3.6). */
+export const patternPath = (id: string) => `systems/${SYSTEM_ID}/assets/patterns/${id}.svg`;
 
 export interface PartPlan {
   /** Floor id: subsector or chunk. */
@@ -87,15 +91,25 @@ export function planPart(p: PlacedFloor): PartPlan {
     flags,
     ...extra,
   });
+  // Rooms: a dark tone of their clearance's colour, outlined in the colour itself, with the
+  // running service group's pattern laid over in the same colour (M3.6). No tile art.
+  const rooms = f.rooms.flatMap((r) => {
+    const style = roomStyle(r);
+    const base = rect(r.x, r.y, r.w, r.h, style.fill, { strokeWidth: 6, strokeColor: style.stroke, strokeAlpha: 0.9 });
+    const overlay = style.pattern
+      ? [rect(r.x, r.y, r.w, r.h, style.stroke, { fillType: FILL_PATTERN, texture: patternPath(style.pattern), fillAlpha: 0.35 })]
+      : [];
+    const label = rect(r.x, r.y, r.w, r.h, "#000000", {
+      fillType: FILL_NONE,
+      text: `${r.name}${r.links ? `\n⇄ ${r.links.map((l) => l.to).join(", ")}` : ""}`,
+      fontSize: 32,
+      textColor: "#f0f0f0",
+    });
+    return [base, ...overlay, label];
+  });
   const drawings: Record<string, unknown>[] = [
-    ...hallRects(f.rows).map((r) => rect(r.x, r.y, r.w, r.h, "#3a3a3a")),
-    ...f.rooms.map((r) =>
-      rect(r.x, r.y, r.w, r.h, "#24384f", {
-        text: `${r.name}${r.links ? `\n⇄ ${r.links.map((l) => l.to).join(", ")}` : ""}`,
-        fontSize: 32,
-        textColor: "#dddddd",
-      }),
-    ),
+    ...hallRects(f.rows).map((r) => rect(r.x, r.y, r.w, r.h, HALL_COLOUR)),
+    ...rooms,
     ...f.ducts.map((d) => {
       const [x0, y0] = d.points[0] ?? [0, 0];
       return {
@@ -123,6 +137,10 @@ export function planScene(map: PublicMap): ScenePlan {
       padding: 0.05,
       grid: { type: 1, size: GRID, distance: SQUARE_METRES, units: "m" },
       tokenVision: true,
+      // Dark behind the map, like the console (M3.6). In V14 the colour lives on the Scene's
+      // first Level, so the Scene is created with that Level (Foundry's default id).
+      levels: [{ _id: "defaultLevel0000", name: "Floor", background: { color: "#141414" } }],
+      initialLevel: "defaultLevel0000",
       environment: { globalLight: { enabled: true } },
       flags: { [SYSTEM_ID]: { map: map.key, parts: {} } },
     },

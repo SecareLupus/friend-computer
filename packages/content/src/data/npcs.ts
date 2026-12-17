@@ -72,6 +72,23 @@ export const NPC_ROLES: readonly NpcRole[] = [
   r("scavenger", "Scavenger", "infrared", undefined, ["abandonedRuin", "underplexAccess", "relicStore"]),
   r("handler", "Secret society handler", "red", undefined, ["societyMeetingRoom", "treasonStash"]),
   r("coreGuardian", "Core guardian bot", "ultraviolet", "CPU", ["computerCoreNode"], true),
+  // More bots (M3.6, p68): bots have no clearance of their own; this is the clearance of the
+  // areas they serve, used for combat initiative.
+  r("courierbot", "Courierbot", "red", "PLC", undefined, true),
+  r("censusbot", "Censusbot", "red", "CPU", undefined, true),
+  r("snoopDrone", "Snoop drone", "yellow", "IntSec", undefined, true),
+  r("vendbot", "Vendbot", "red", "PLC", ["mall", "messHall", "liftLobby", "transtubeStation", "recreationCentre"], true),
+  r("guardbot", "Guardbot", "yellow", "IntSec", ["intsecStation", "detentionCells", "sectorBulkhead", "blackSite", "outdoorsAirlock"], true),
+  r("warbot", "Warbot", "green", "Armed Forces", ["barracks", "sectorBulkhead"], true),
+  r("teachbot", "Teachbot", "orange", "HPD&MC", ["volunteerCentre", "briefingRoom", "reeducationCentre"], true),
+  r("petbot", "Petbot", "blue", undefined, ["blueSuites", "indigoHighRise", "violetEstate", "greenApartments"], true),
+  r("conductorbot", "Transtube conductor bot", "red", "Tech", ["transtubeStation", "liftLobby"], true),
+  r("filebot", "Filebot", "orange", "CPU", ["recordsArchive"], true),
+  r("cheerbot", "Cheerbot", "red", "HPD&MC", ["funballArena", "recreationCentre", "vidshowStudio"], true),
+  r("builderbot", "Construction bot", "red", "Tech", ["constructionZone", "botFactory"], true),
+  r("hydroTender", "Hydroponics tender bot", "red", "PLC", ["hydroponics", "foodVats"], true),
+  r("reactorTender", "Reactor tender bot", "orange", "Power", ["powerSubstation"], true),
+  r("hygienebot", "Hygienebot", "red", "Tech", ["hygieneBlock"], true),
 ];
 
 export const NPC_QUIRKS: readonly string[] = [

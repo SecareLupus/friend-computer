@@ -30,6 +30,7 @@ declare global {
     readonly isOwner: boolean;
     readonly system: { readonly characterId?: string; readonly json?: string } & Record<string, unknown>;
     readonly ownership: Readonly<Record<string, number>>;
+    readonly img: string;
     readonly sheet: { readonly rendered: boolean; render(force?: boolean): Promise<unknown> };
     update(data: Record<string, unknown>, operation?: object): Promise<unknown>;
     delete(operation?: object): Promise<unknown>;
@@ -47,7 +48,9 @@ declare global {
     readonly height: number;
     readonly walls: Iterable<FoundryEmbedded & { readonly c: readonly number[]; readonly door: number; readonly ds: number }>;
     readonly drawings: Iterable<FoundryEmbedded & { readonly text?: string }>;
+    readonly tokens: Iterable<FoundryEmbedded & { readonly actorId: string | null; readonly texture: { readonly src: string } }>;
     createEmbeddedDocuments(type: string, data: readonly object[]): Promise<unknown>;
+    updateEmbeddedDocuments(type: string, data: readonly object[]): Promise<unknown>;
     deleteEmbeddedDocuments(type: string, ids: readonly string[]): Promise<unknown>;
     update(data: Record<string, unknown>): Promise<unknown>;
     activate(): Promise<unknown>;

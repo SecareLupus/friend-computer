@@ -16,6 +16,7 @@ import {
   type Skill,
   type Stat,
 } from "@friend-computer/core";
+import { DETAIL_TABLES } from "@friend-computer/content";
 import type { Buttons } from "./gm-panel.js";
 import { escapeHtml } from "./render.js";
 
@@ -207,11 +208,11 @@ function requestCards(b: Buttons, s: GameState): string[] {
     const actions =
       f.phase === "priced"
         ? `Priced at ${String(f.cost)} Moxie; waiting for the player. ${c?.owner === undefined ? b.html({ label: "Pay for them", action: { type: "acceptFavour", by: GM, favourId: f.id } }) : ""}${b.html({ label: "Withdraw", action: { type: "refuseFavour", by: GM, favourId: f.id } })}`
-        : `<input type="number" name="cost" min="1" max="5" value="${String(f.cost ?? 2)}">${b.html({ label: "Name price", primary: true, fill: (rd) => ({ type: "priceFavour", by: GM, favourId: f.id, cost: Number(rd.value("cost")) }) })}<input type="text" name="reason" maxlength="300" placeholder="reason (optional)">${b.html({
+        : `<input type="number" name="cost" min="1" max="5" value="${String(f.cost ?? f.typicalCost ?? 2)}">${b.html({ label: "Name price", primary: true, fill: (rd) => ({ type: "priceFavour", by: GM, favourId: f.id, cost: Number(rd.value("cost")) }) })}<input type="text" name="reason" maxlength="300" placeholder="reason (optional)">${b.html({
             label: "Refuse",
             fill: (rd) => ({ type: "refuseFavour", by: GM, favourId: f.id, ...(rd.value("reason").trim() !== "" && { reason: rd.value("reason").trim() }) }),
           })}`;
-    out.push(`<li class="fc-request-card" data-form="favour-${String(f.id)}"><strong>Favour #${String(f.id)}: ${e(nameOf(s, f.characterId))} asks their ${source}</strong><div>${e(f.request)}</div><div class="fc-actions">${actions}</div></li>`);
+    out.push(`<li class="fc-request-card" data-form="favour-${String(f.id)}"><strong>Favour #${String(f.id)}: ${e(nameOf(s, f.characterId))} asks their ${source}</strong><div>${e(f.request)}</div>${f.typicalCost !== undefined ? `<div class="fc-muted">From their menu: usually ${String(f.typicalCost)} Moxie. Your call (p84).</div>` : ""}<div class="fc-actions">${actions}</div></li>`);
   }
   return out;
 }
@@ -252,5 +253,19 @@ export function rulingsHtml(b: Buttons, view: GmView): string {
       : "",
     `<h3>Oracle</h3><div data-form="oracle" class="fc-actions"><input type="text" name="question" maxlength="300" placeholder="Is the door locked?" aria-label="Oracle question"><select name="likelihood" aria-label="Likelihood">${LIKELIHOODS.map((l) => opt(l, LIKELIHOOD_LABELS[l], l === "even")).join("")}</select>${ask}</div>`,
     answers.length > 0 ? `<ol class="fc-oracle">${answers.join("")}</ol>` : "",
+    detailsHtml(b, s),
   ].join("");
+}
+
+/** Alpha Complex details (M3.6): colour on the spot, from content's tables. */
+function detailsHtml(b: Buttons, s: GameState): string {
+  const roll = b.html({
+    label: "Roll a detail",
+    fill: (r) => {
+      const table = DETAIL_TABLES.find((t) => t.id === r.value("table"));
+      return table ? { type: "rollDetail", by: GM, table } : undefined;
+    },
+  });
+  const recent = [...s.details].reverse().slice(0, 5).map((d) => `<li><strong>${e(d.label)}:</strong> ${e(d.text)}</li>`);
+  return `<h3>Alpha Complex details</h3><div data-form="details" class="fc-actions"><select name="table" aria-label="Detail table">${DETAIL_TABLES.map((t) => opt(t.id, t.label)).join("")}</select>${roll}</div>${recent.length > 0 ? `<ol class="fc-details">${recent.join("")}</ol>` : ""}`;
 }

@@ -299,7 +299,7 @@ export function requestCards(ctx: PlayContext): HTMLElement[] {
 
   for (const f of s.favours) {
     const c = s.characters[f.characterId];
-    const cost = h("input", { type: "number", min: 1, max: 5, value: f.cost ?? 2, class: "num" });
+    const cost = h("input", { type: "number", min: 1, max: 5, value: f.cost ?? f.typicalCost ?? 2, class: "num", "aria-label": `Favour #${String(f.id)} price` });
     const reason = h("input", { placeholder: "reason (optional)", maxlength: 300 });
     const source = f.source === "serviceGroup" ? "service group" : "secret society";
     cards.push(
@@ -308,6 +308,7 @@ export function requestCards(ctx: PlayContext): HTMLElement[] {
         {},
         h("strong", {}, `Favour #${String(f.id)}: ${name(f.characterId)} asks their ${source}`),
         h("div", {}, f.request),
+        f.typicalCost !== undefined ? h("div", { class: "meta" }, `From their menu: usually ${String(f.typicalCost)} Moxie. Your call (p84).`) : "",
         f.phase === "priced"
           ? h(
               "div",

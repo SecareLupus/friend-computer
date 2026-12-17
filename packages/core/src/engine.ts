@@ -1,3 +1,4 @@
+import { applyDetailAction } from "./details.js";
 import { reachesPlayers, resolveAudience } from "./audience.js";
 import { validateCharacterData } from "./character.js";
 import { applyCombatAction } from "./combat.js";
@@ -224,6 +225,11 @@ function applyAction(state: GameState, action: Action): ApplyResult {
     case "setVttOptions": {
       if (action.by.kind !== "gm") return fail("only the GM sets VTT options");
       return emit({ ...state, vtt: { manageScenes: action.manageScenes === true } }, [{ type: "assistUpdated", by: action.by, audience: { kind: "gm" }, change: "vtt" }], []);
+    }
+    case "rollDetail": {
+      const step = applyDetailAction(state, action);
+      if (typeof step === "string") return fail(step);
+      return emit(step.state, step.content, []);
     }
     case "askOracle": {
       const step = applyOracleAction(state, action);

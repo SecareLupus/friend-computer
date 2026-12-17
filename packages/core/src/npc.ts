@@ -32,9 +32,25 @@ export interface NpcTables {
   /** Gear by service group abbreviation; "" for no group. */
   readonly kits: Readonly<Record<string, readonly string[]>>;
   readonly names: readonly string[];
+  /** Bots' own lists (M3.6); without them bots draw from the citizen lists. */
+  readonly bots?: BotTables;
 }
 
-export const NPC_FIELDS = ["role", "quirk", "look", "plan", "quote", "society", "power", "gear"] as const;
+/** Bots (pp. 67–68): no clearance, no society, no mutant power; a recycled brain, and asimov algorithms. */
+export interface BotTables {
+  readonly quirks: readonly string[];
+  readonly looks: readonly string[];
+  readonly plans: readonly string[];
+  readonly quotes: readonly string[];
+  /** Earlier bodies a bot brain may have had (p67: every brain was in at least three bots). */
+  readonly models: readonly string[];
+  /** How well its asimov algorithms hold up (p67). */
+  readonly asimov: readonly string[];
+  /** Gear or armament by role id; "" for any bot. */
+  readonly kits: Readonly<Record<string, readonly string[]>>;
+}
+
+export const NPC_FIELDS = ["role", "quirk", "look", "plan", "quote", "society", "power", "gear", "pastLives", "asimov"] as const;
 export type NpcField = (typeof NPC_FIELDS)[number];
 
 export interface Npc {
@@ -55,6 +71,10 @@ export interface Npc {
   readonly society?: string;
   readonly power?: string;
   readonly gear?: readonly string[];
+  /** Bot Somebodies: the brain's three earlier bodies, oldest first (M3.6). */
+  readonly pastLives?: readonly string[];
+  /** Bot Somebodies: the state of their asimov algorithms (M3.6). */
+  readonly asimov?: string;
   readonly notes?: string;
 }
 
@@ -73,6 +93,11 @@ export function validNpcTables(t: unknown): t is NpcTables {
     if (y.rooms !== undefined && (!Array.isArray(y.rooms) || !y.rooms.every((s) => typeof s === "string"))) return false;
   }
   if (![x.quirks, x.looks, x.plans, x.quotes, x.societies, x.powers, x.names].every((l) => isList(l))) return false;
+  if (x.bots !== undefined) {
+    const b = x.bots as Partial<BotTables>;
+    if (![b.quirks, b.looks, b.plans, b.quotes, b.models, b.asimov].every((l) => isList(l))) return false;
+    if (typeof b.kits !== "object" || b.kits === null || !Object.values(b.kits).every((k) => Array.isArray(k) && k.every((s) => typeof s === "string" && s.length <= 100))) return false;
+  }
   return typeof x.kits === "object" && x.kits !== null && Object.values(x.kits).every((k) => Array.isArray(k) && k.every((s) => typeof s === "string" && s.length <= 100));
 }
 
@@ -91,46 +116,66 @@ function nameFor(rng: RngCursor, tables: NpcTables, role: NpcRole, sector: strin
   return `${pick(rng, tables.names)}-${CLEARANCE_LETTERS[role.clearance]}-${sector}-${String(rng.int(1, 6))}`;
 }
 
-function draw(rng: RngCursor, tables: NpcTables, field: NpcField, npc: Pick<Npc, "bot" | "group" | "roomTypeId">): Partial<Npc> {
+/** The lists this NPC draws from: bots use the bot lists when there are any. */
+const lists = (tables: NpcTables, bot: boolean) => (bot && tables.bots ? tables.bots : tables);
+
+/** Three different earlier bodies. */
+function pastLives(rng: RngCursor, models: readonly string[]): string[] {
+  const pool = [...models];
+  const out: string[] = [];
+  while (out.length < 3 && pool.length > 0) out.push(pool.splice(rng.int(0, pool.length - 1), 1)[0] ?? "");
+  return out;
+}
+
+function draw(rng: RngCursor, tables: NpcTables, field: NpcField, npc: Pick<Npc, "bot" | "group" | "roomTypeId" | "roleId">): Partial<Npc> {
+  const l = lists(tables, npc.bot);
   switch (field) {
     case "role": {
       const role = pick(rng, rolesFor(tables, npc.roomTypeId));
       return { role: role.name, roleId: role.id, clearance: role.clearance, bot: role.bot === true, ...(role.group !== undefined && { group: role.group }) };
     }
     case "quirk":
-      return { quirk: pick(rng, tables.quirks) };
+      return { quirk: pick(rng, l.quirks) };
     case "look":
-      return { look: pick(rng, tables.looks) };
+      return { look: pick(rng, l.looks) };
     case "plan":
-      return { plan: pick(rng, tables.plans) };
+      return { plan: pick(rng, l.plans) };
     case "quote":
-      return { quote: pick(rng, tables.quotes) };
+      return { quote: pick(rng, l.quotes) };
+    case "pastLives":
+      return npc.bot && tables.bots ? { pastLives: pastLives(rng, tables.bots.models) } : {};
+    case "asimov":
+      return npc.bot && tables.bots ? { asimov: pick(rng, tables.bots.asimov) } : {};
     case "society":
       return npc.bot ? {} : { society: pick(rng, tables.societies) };
     case "power":
       return npc.bot ? {} : { power: pick(rng, tables.powers) };
     case "gear":
+      if (npc.bot && tables.bots) return { gear: tables.bots.kits[npc.roleId] ?? tables.bots.kits[""] ?? [] };
       return { gear: tables.kits[npc.group ?? ""] ?? tables.kits[""] ?? [] };
   }
 }
 
-export function generateNpc(rng: RngCursor, tables: NpcTables, id: string, kind: Npc["kind"], sector: string, roomTypeId?: string, name?: string, roleId?: string): Npc {
-  const role = tables.roles.find((r) => r.id === roleId) ?? pick(rng, rolesFor(tables, roomTypeId));
-  const base = { bot: role.bot === true, ...(role.group !== undefined && { group: role.group }), ...(roomTypeId !== undefined && { roomTypeId }) };
+export function generateNpc(rng: RngCursor, tables: NpcTables, id: string, kind: Npc["kind"], sector: string, roomTypeId?: string, name?: string, roleId?: string, botOnly = false): Npc {
+  const bots = tables.roles.filter((r) => r.bot === true);
+  const candidates = botOnly && bots.length > 0 ? (rolesFor({ ...tables, roles: bots }, roomTypeId)) : rolesFor(tables, roomTypeId);
+  const role = tables.roles.find((r) => r.id === roleId) ?? pick(rng, candidates);
+  const base = { bot: role.bot === true, roleId: role.id, ...(role.group !== undefined && { group: role.group }), ...(roomTypeId !== undefined && { roomTypeId }) };
+  const l = lists(tables, base.bot);
   const npc: Npc = {
     id,
     kind,
     name: name ?? (kind === "somebody" || role.bot === true ? nameFor(rng, tables, role, sector) : role.name),
     role: role.name,
-    roleId: role.id,
     clearance: role.clearance,
     ...base,
-    quirk: pick(rng, tables.quirks),
-    look: pick(rng, tables.looks),
-    plan: pick(rng, tables.plans),
+    quirk: pick(rng, l.quirks),
+    look: pick(rng, l.looks),
+    plan: pick(rng, l.plans),
   };
   if (kind === "nobody") return npc;
-  return { ...npc, ...draw(rng, tables, "quote", base), ...draw(rng, tables, "society", base), ...draw(rng, tables, "power", base), ...draw(rng, tables, "gear", base) };
+  const more = { ...draw(rng, tables, "quote", base), ...draw(rng, tables, "society", base), ...draw(rng, tables, "power", base), ...draw(rng, tables, "gear", base) };
+  return { ...npc, ...more, ...draw(rng, tables, "pastLives", base), ...draw(rng, tables, "asimov", base) };
 }
 
 // --- actions ----------------------------------------------------------------------------------------
@@ -151,7 +196,7 @@ export function applyNpcAction(state: GameState, action: NpcAction): { state: Ga
       const rng = new RngCursor(state.rng);
       const id = `n${String(state.nextNpcId)}`;
       const sector = state.sector?.code ?? "ABC";
-      const npc = generateNpc(rng, action.tables, id, action.kind, sector, action.roomTypeId, action.name?.trim(), action.roleId);
+      const npc = generateNpc(rng, action.tables, id, action.kind, sector, action.roomTypeId, action.name?.trim(), action.roleId, action.bot === true);
       return done({ ...state, rng: rng.state, npcs: [...state.npcs, npc], nextNpcId: state.nextNpcId + 1 }, "generated", id);
     }
     case "rerollNpcField": {
@@ -173,10 +218,11 @@ export function applyNpcAction(state: GameState, action: NpcAction): { state: Ga
       const npc = state.npcs.find((n) => n.id === action.npcId);
       if (!npc) return `no NPC ${action.npcId}`;
       const p = action.patch;
-      const texts = ["name", "role", "quirk", "look", "plan", "quote", "society", "power", "notes"] as const;
+      const texts = ["name", "role", "quirk", "look", "plan", "quote", "society", "power", "asimov", "notes"] as const;
       for (const k of texts) if (p[k] !== undefined && (typeof p[k] !== "string" || p[k].length > MAX_TEXT)) return `${k} too long`;
       if (p.clearance !== undefined && !CLEARANCES.includes(p.clearance)) return "unknown clearance";
       if (p.gear !== undefined && (!Array.isArray(p.gear) || p.gear.length > 30 || !p.gear.every((g) => typeof g === "string" && g.length <= 100))) return "bad gear";
+      if (p.pastLives !== undefined && (!Array.isArray(p.pastLives) || p.pastLives.length > 10 || !p.pastLives.every((g) => typeof g === "string" && g.length <= 100))) return "bad past lives";
       if (p.name !== undefined && p.name.trim() === "") return "an NPC needs a name";
       return done({ ...state, npcs: put({ ...npc, ...p }) }, "edited", npc.id);
     }

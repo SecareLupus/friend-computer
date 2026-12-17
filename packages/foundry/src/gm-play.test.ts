@@ -91,7 +91,7 @@ describe("the GM panel's Rulings tab (M3.5)", () => {
     expect(html).toContain('failed "Talk &lt;past&gt;" by 2: pick 2 consequences');
     expect(html).toContain('<tr class="fc-suggested"><td>★ Get hurt</td>');
     expect(html).toContain("narrate");
-    expect(b.list.map((x) => x.label)).toEqual(["Apply", "Done", "Ask"]);
+    expect(b.list.map((x) => x.label)).toEqual(["Apply", "Done", "Ask", "Roll a detail"]);
     expect(b.list[1]?.command).toEqual({ name: "failureDone", id: "4" });
   });
 

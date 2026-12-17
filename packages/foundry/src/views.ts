@@ -71,14 +71,24 @@ async function syncActors(m: Mirror): Promise<void> {
       characterId: a.system.characterId ?? "",
       json: a.system.json ?? "",
       ownership: a.ownership,
+      img: a.img,
     }));
   const gmIds = [...game.users].filter((u) => u.isGM).map((u) => u.id);
   const plan = planActorSync(actors, m.characters, gmIds);
   for (const w of plan.create) {
-    await Actor.create({ name: w.name, type: "troubleshooter", system: { characterId: w.characterId, json: w.json }, ownership: w.ownership });
+    await Actor.create({ name: w.name, img: w.img, type: "troubleshooter", system: { characterId: w.characterId, json: w.json }, ownership: w.ownership, prototypeToken: { texture: { src: w.img }, actorLink: true } });
   }
   for (const w of plan.update) {
-    await game.actors.get(w.actorId)?.update({ name: w.name, "system.json": w.json, ownership: w.ownership });
+    const actor = game.actors.get(w.actorId);
+    const newImg = actor !== undefined && actor.img !== w.img;
+    await actor?.update({ name: w.name, "system.json": w.json, ownership: w.ownership, ...(newImg && { img: w.img, "prototypeToken.texture.src": w.img }) });
+    // A promotion recolours tokens already placed on Scenes too.
+    if (newImg) {
+      for (const scene of game.scenes) {
+        const tokens = [...scene.tokens].filter((t) => t.actorId === w.actorId && t.texture.src !== w.img).map((t) => ({ _id: t.id, "texture.src": w.img }));
+        if (tokens.length > 0) await scene.updateEmbeddedDocuments("Token", tokens).catch((e: unknown) => console.warn("friend-computer | token recolour", e));
+      }
+    }
   }
   for (const id of plan.delete) await game.actors.get(id)?.delete();
 }
